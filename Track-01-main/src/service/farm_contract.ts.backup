@@ -1,0 +1,2103 @@
+import {
+  BrowserProvider,
+  Contract,
+  ContractRunner,
+  Eip1193Provider,
+} from 'ethers';
+import {
+  CategoryManager_ABI,
+  Marketplace_ABI,
+  ProductManager_ABI,
+  TraceabilityManager_ABI,
+} from '../contracts/abi';
+import { CONTRACT_ADDRESSES } from '../contracts/AddressFarmTraceability';
+
+// ============================================================================
+// TYPES & INTERFACES
+// ============================================================================
+
+interface BaseParams {
+  walletProvider: Eip1193Provider;
+}
+
+// Category Types
+interface CreateCategoryParams extends BaseParams {
+  name: string;
+  description: string;
+  imageUrl: string;
+}
+
+interface UpdateCategoryParams extends BaseParams {
+  categoryId: number;
+  name: string;
+  description: string;
+  imageUrl: string;
+}
+
+// Product Types
+interface CreateProductParams extends BaseParams {
+  sku: string;
+  name: string;
+  description: string;
+  categoryId: number;
+  productType: number;
+  brand: string;
+  manufacturer: string;
+  imageUrls: string[];
+  thumbnailUrl: string;
+  basePrice: bigint;
+  stock: number;
+  minOrderQty: number;
+  maxOrderQty: number;
+  weight: number;
+  dimensions: string;
+  unit: string;
+  tags: string[];
+}
+
+interface CreateVariantParams extends BaseParams {
+  productId: number;
+  variantSku: string;
+  name: string;
+  size: string;
+  color: string;
+  customAttributes: string[];
+  price: bigint;
+  stock: number;
+  weight: number;
+  imageUrls: string[];
+}
+
+// Traceability Types
+interface CreateTraceabilityParams extends BaseParams {
+  productId: number;
+  batchNumber: string;
+  origin: string;
+  farmName: string;
+  farmAddress: string;
+  farmCertificates: string;
+  manufacturer: string;
+  manufacturingTimestamp: number;
+  expiryTimestamp: number;
+  lotNumber: string;
+  certifications: string[];
+  certificateUrls: string;
+  notes: string;
+}
+
+interface AddCheckpointParams extends BaseParams {
+  recordId: number;
+  location: string;
+  gpsCoordinates: string;
+  checkpointType: string;
+  description: string;
+  handler: string;
+  handlerContact: string;
+  temperature: string;
+  humidity: string;
+  storageConditions: string;
+  documentUrls: string[];
+  documentTypes: string[];
+  documentHash: string;
+  qualityCheckPassed: boolean;
+  qualityNotes: string;
+  notes: string;
+}
+
+// Search Types
+interface SearchProductsParams extends BaseParams {
+  keyword: string;
+  offset: number;
+  limit: number;
+}
+
+// ============================================================================
+// CONSTANTS
+// ============================================================================
+
+const ERROR_MESSAGES = {
+  NO_WALLET: 'Không tìm thấy ví blockchain. Vui lòng kết nối ví trước.',
+  NO_SIGNER: 'Không thể lấy thông tin người ký từ ví.',
+  INVALID_CONTRACT: 'Địa chỉ contract không hợp lệ',
+  TRANSACTION_FAILED: 'Giao dịch thất bại',
+  NETWORK_ERROR: 'Lỗi kết nối mạng. Vui lòng kiểm tra kết nối.',
+  PROVIDER_NOT_READY: 'Provider chưa sẵn sàng. Vui lòng đợi...',
+} as const;
+
+// ============================================================================
+// UTILITY FUNCTIONS
+// ============================================================================
+
+/**
+ * ✅ Khởi tạo provider và signer từ wallet với xử lý lỗi tốt hơn
+ */
+const initializeProviderAndSigner = async (walletProvider: Eip1193Provider) => {
+  if (!walletProvider) {
+    throw new Error(ERROR_MESSAGES.NO_WALLET);
+  }
+
+  try {
+    const provider = new BrowserProvider(walletProvider);
+    
+    // ✅ FIX: Dùng any | null để linh hoạt với Network type từ ethers
+    let network: any | null = null;
+    try {
+      network = await Promise.race([
+        provider.getNetwork(),
+        new Promise<never>((_, reject) => 
+          setTimeout(() => reject(new Error('Network timeout')), 5000)
+        )
+      ]);
+      // ✅ Convert bigint -> number
+      console.log('✅ Kết nối mạng:', network.name, `(Chain ID: ${Number(network.chainId)})`);
+    } catch (networkError) {
+      console.warn('⚠️ Không thể xác định network ngay, sẽ retry...');
+    }
+
+    let signer;
+    try {
+      signer = await provider.getSigner();
+      
+      if (!signer || !signer.address) {
+        throw new Error('Signer không có địa chỉ');
+      }
+      
+      console.log('✅ Signer sẵn sàng:', signer.address);
+    } catch (signerError: any) {
+      if (signerError.message?.includes('Please call connect()')) {
+        throw new Error('Vui lòng kết nối ví trước khi thực hiện thao tác này');
+      }
+      if (signerError.message?.includes('Signer không có địa chỉ')) {
+        throw new Error('Ví chưa kết nối hoặc không có tài khoản');
+      }
+      throw signerError;
+    }
+
+    return { provider, signer, network };
+  } catch (error: any) {
+    console.error('❌ Lỗi khởi tạo provider và signer:', error.message);
+    
+    if (error.message?.includes('Please call connect()')) {
+      throw new Error('Vui lòng kết nối ví trước khi thực hiện thao tác này');
+    }
+    
+    if (error.message?.includes('network')) {
+      throw new Error(ERROR_MESSAGES.NETWORK_ERROR);
+    }
+    
+    throw error;
+  }
+};
+
+/**
+ * ✅ Wrapper an toàn cho các view functions
+ */
+const safeViewCall = async <T>(
+  walletProvider: Eip1193Provider | null | undefined,
+  fn: (provider: BrowserProvider) => Promise<T>
+): Promise<T> => {
+  if (!walletProvider) {
+    throw new Error(ERROR_MESSAGES.NO_WALLET);
+  }
+
+  try {
+    const provider = new BrowserProvider(walletProvider);
+    
+    // Thử kiểm tra network (nhưng không throw nếu lỗi)
+    try {
+      const network = await Promise.race<any>([
+        provider.getNetwork(),
+        new Promise<never>((_, reject) => 
+          setTimeout(() => reject(new Error('Network timeout')), 5000)
+        )
+      ]);
+      console.log('📡 Network:', network.name);
+    } catch (e) {
+      console.warn('⚠️ Không thể kiểm tra network, tiếp tục view call...');
+    }
+    
+    return await fn(provider);
+  } catch (error) {
+    console.error('❌ Lỗi view call:', error);
+    throw error;
+  }
+};
+
+/**
+ * Tạo contract instances
+ */
+const createCategoryContract = (signerOrProvider: ContractRunner | null) => {
+  return new Contract(
+    CONTRACT_ADDRESSES.CategoryManager,
+    CategoryManager_ABI,
+    signerOrProvider,
+  );
+};
+
+const createProductContract = (signerOrProvider: ContractRunner | null) => {
+  return new Contract(
+    CONTRACT_ADDRESSES.ProductManager,
+    ProductManager_ABI,
+    signerOrProvider,
+  );
+};
+
+const createTraceabilityContract = (signerOrProvider: ContractRunner | null) => {
+  return new Contract(
+    CONTRACT_ADDRESSES.TraceabilityManager,
+    TraceabilityManager_ABI,
+    signerOrProvider,
+  );
+};
+
+const createMarketplaceContract = (signerOrProvider: ContractRunner | null) => {
+  return new Contract(
+    CONTRACT_ADDRESSES.Marketplace,
+    Marketplace_ABI,
+    signerOrProvider,
+  );
+};
+
+/**
+ * Validate input parameters
+ */
+const validateInput = (
+  params: Record<string, any>,
+  requiredFields: string[],
+) => {
+  for (const field of requiredFields) {
+    if (params[field] === undefined || params[field] === null) {
+      throw new Error(`Thiếu thông tin bắt buộc: ${field}`);
+    }
+  }
+};
+
+/**
+ * Log transaction thành công
+ */
+const logSuccess = (action: string, receipt: any) => {
+  console.log(`✅ ${action} thành công:`, {
+    hash: receipt.hash,
+    blockNumber: receipt.blockNumber,
+    gasUsed: receipt.gasUsed?.toString(),
+  });
+};
+
+/**
+ * Parse struct data từ contract response
+ */
+const parseCategory = (data: any) => ({
+  categoryId: Number(data.categoryId),
+  name: data.name,
+  description: data.description,
+  imageUrl: data.imageUrl,
+  productCount: Number(data.productCount),
+  isActive: data.isActive,
+  createdAt: Number(data.createdAt),
+});
+
+const parseProduct = (data: any) => ({
+  productId: Number(data.productId),
+  sku: data.sku,
+  name: data.name,
+  description: data.description,
+  categoryId: Number(data.categoryId),
+  productType: Number(data.productType),
+  brand: data.brand,
+  manufacturer: data.manufacturer,
+  imageUrls: data.imageUrls,
+  thumbnailUrl: data.thumbnailUrl,
+  basePrice: data.basePrice.toString(),
+  currentPrice: data.currentPrice.toString(),
+  stock: Number(data.stock),
+  minOrderQty: Number(data.minOrderQty),
+  maxOrderQty: Number(data.maxOrderQty),
+  weight: Number(data.weight),
+  dimensions: data.dimensions,
+  unit: data.unit,
+  tags: data.tags,
+  status: Number(data.status),
+  qrCodeData: data.qrCodeData,
+  createdBy: data.createdBy,
+  createdAt: Number(data.createdAt),
+  updatedAt: Number(data.updatedAt),
+  viewCount: Number(data.viewCount),
+  scanCount: Number(data.scanCount),
+});
+
+const parseTraceabilityRecord = (data: any) => ({
+  recordId: Number(data.recordId),
+  productId: Number(data.productId),
+  batchNumber: data.batchNumber,
+  origin: data.origin,
+  farmName: data.farmName,
+  farmAddress: data.farmAddress,
+  farmCertificates: data.farmCertificates,
+  manufacturer: data.manufacturer,
+  manufacturingTimestamp: Number(data.manufacturingTimestamp),
+  expiryTimestamp: Number(data.expiryTimestamp),
+  lotNumber: data.lotNumber,
+  certifications: data.certifications,
+  certificateUrls: data.certificateUrls,
+  supplyChainSteps: data.supplyChainSteps,
+  checkpointCount: Number(data.checkpointCount),
+  isVerified: data.isVerified,
+  verifiedBy: data.verifiedBy,
+  verifiedAt: Number(data.verifiedAt),
+  notes: data.notes,
+  createdBy: data.createdBy,
+  createdAt: Number(data.createdAt),
+  updatedAt: Number(data.updatedAt),
+});
+
+const parseCheckpoint = (data: any) => ({
+  checkpointId: Number(data.checkpointId),
+  recordId: Number(data.recordId),
+  location: data.location,
+  gpsCoordinates: data.gpsCoordinates,
+  checkpointType: data.checkpointType,
+  description: data.description,
+  handler: data.handler,
+  handlerContact: data.handlerContact,
+  temperature: data.temperature,
+  humidity: data.humidity,
+  storageConditions: data.storageConditions,
+  documentUrls: data.documentUrls,
+  documentTypes: data.documentTypes,
+  documentHash: data.documentHash,
+  verifiedBy: data.verifiedBy,
+  timestamp: Number(data.timestamp),
+  qualityCheckPassed: data.qualityCheckPassed,
+  qualityNotes: data.qualityNotes,
+  notes: data.notes,
+});
+
+// ============================================================================
+// CATEGORY OPERATIONS
+// ============================================================================
+
+/**
+ * Tạo danh mục mới
+ */
+export const createCategory = async (params: CreateCategoryParams) => {
+  validateInput(params, ['name', 'description', 'walletProvider']);
+
+  try {
+    const { signer } = await initializeProviderAndSigner(params.walletProvider);
+    const contract = createCategoryContract(signer);
+
+    console.log('📂 Tạo danh mục:', params.name);
+
+    const tx = await contract.createCategory(
+      params.name,
+      params.description,
+      params.imageUrl || '',
+    );
+    const receipt = await tx.wait();
+
+    logSuccess('Tạo danh mục', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi tạo danh mục:', error);
+    throw error;
+  }
+};
+
+/**
+ * Cập nhật danh mục
+ */
+
+// Thêm vào farm_contract.ts
+
+/**
+ * ✅ Debug function - Kiểm tra contract connection
+ */
+export const debugContractConnection = async (walletProvider: Eip1193Provider) => {
+  console.log('🔍 === DEBUG CONTRACT CONNECTION ===');
+  
+  try {
+    const provider = new BrowserProvider(walletProvider);
+    
+    // 1. Kiểm tra network
+    console.log('1️⃣ Checking network...');
+    const network = await provider.getNetwork();
+    console.log('✅ Network:', {
+      name: network.name,
+      chainId: Number(network.chainId),
+    });
+    
+    // 2. Kiểm tra signer
+    console.log('2️⃣ Checking signer...');
+    const signer = await provider.getSigner();
+    console.log('✅ Signer address:', signer.address);
+    
+    // 3. Kiểm tra contract addresses
+    console.log('3️⃣ Contract addresses:');
+    console.log('  - CategoryManager:', CONTRACT_ADDRESSES.CategoryManager);
+    console.log('  - ProductManager:', CONTRACT_ADDRESSES.ProductManager);
+    console.log('  - TraceabilityManager:', CONTRACT_ADDRESSES.TraceabilityManager);
+    console.log('  - Marketplace:', CONTRACT_ADDRESSES.Marketplace);
+    
+    // 4. Kiểm tra Marketplace contract có code không
+    console.log('4️⃣ Checking Marketplace contract...');
+    const marketplaceCode = await provider.getCode(CONTRACT_ADDRESSES.Marketplace);
+    console.log('✅ Marketplace has code:', marketplaceCode !== '0x');
+    
+    if (marketplaceCode === '0x') {
+      throw new Error('❌ Marketplace contract chưa được deploy tại địa chỉ này!');
+    }
+    
+    // 5. Thử gọi một view function đơn giản
+    console.log('5️⃣ Testing simple view call...');
+    const contract = createMarketplaceContract(provider);
+    
+    try {
+      // Thử gọi getPlatformInfo trước
+      const platformInfo = await contract.getPlatformInfo();
+      console.log('✅ Platform info retrieved successfully');
+      console.log('  - Name:', platformInfo[0]);
+      console.log('  - Version:', platformInfo[1]);
+      console.log('  - Initialized:', platformInfo[2]);
+      
+      if (!platformInfo[2]) {
+        throw new Error('❌ Marketplace chưa được initialize! Cần gọi initializeContracts()');
+      }
+      
+    } catch (error: any) {
+      console.error('❌ View call failed:', error.message);
+      throw error;
+    }
+    
+    // 6. Thử gọi getDashboardStats
+    console.log('6️⃣ Testing getDashboardStats...');
+    try {
+      const stats = await contract.getDashboardStats();
+      console.log('✅ Stats retrieved:', {
+        totalCategories: Number(stats[0]),
+        activeCategories: Number(stats[1]),
+        totalProducts: Number(stats[2]),
+        totalVariants: Number(stats[3]),
+        totalTraceabilityRecords: Number(stats[4]),
+        verifiedRecords: Number(stats[5]),
+        totalCheckpoints: Number(stats[6]),
+      });
+      
+      return { success: true, message: 'All checks passed!' };
+    } catch (error: any) {
+      console.error('❌ getDashboardStats failed:', error.message);
+      console.error('Error code:', error.code);
+      console.error('Error data:', error.data);
+      throw error;
+    }
+    
+  } catch (error: any) {
+    console.error('❌ Debug failed:', error.message);
+    return { 
+      success: false, 
+      error: error.message,
+      details: error 
+    };
+  }
+};
+
+/**
+ * ✅ Kiểm tra contract đã deploy chưa
+ */
+export const checkContractDeployed = async (
+  walletProvider: Eip1193Provider,
+  contractAddress: string
+): Promise<boolean> => {
+  try {
+    const provider = new BrowserProvider(walletProvider);
+    const code = await provider.getCode(contractAddress);
+    return code !== '0x';
+  } catch (error) {
+    console.error('Error checking contract:', error);
+    return false;
+  }
+};
+
+/**
+ * ✅ Kiểm tra tất cả contracts đã deploy chưa
+ */
+export const checkAllContractsDeployed = async (
+  walletProvider: Eip1193Provider
+) => {
+  console.log('🔍 Checking all contracts...');
+  
+  const results = {
+    CategoryManager: await checkContractDeployed(walletProvider, CONTRACT_ADDRESSES.CategoryManager),
+    ProductManager: await checkContractDeployed(walletProvider, CONTRACT_ADDRESSES.ProductManager),
+    TraceabilityManager: await checkContractDeployed(walletProvider, CONTRACT_ADDRESSES.TraceabilityManager),
+    Marketplace: await checkContractDeployed(walletProvider, CONTRACT_ADDRESSES.Marketplace),
+  };
+  
+  console.log('📊 Deployment status:', results);
+  
+  const allDeployed = Object.values(results).every(deployed => deployed);
+  
+  if (!allDeployed) {
+    const notDeployed = Object.entries(results)
+      .filter(([_, deployed]) => !deployed)
+      .map(([name, _]) => name);
+    
+    console.error('❌ Contracts chưa deploy:', notDeployed.join(', '));
+  }
+  
+  return { allDeployed, results };
+};
+
+export const updateCategory = async (params: UpdateCategoryParams) => {
+  validateInput(params, ['categoryId', 'name', 'walletProvider']);
+
+  try {
+    const { signer } = await initializeProviderAndSigner(params.walletProvider);
+    const contract = createCategoryContract(signer);
+
+    const tx = await contract.updateCategory(
+      params.categoryId,
+      params.name,
+      params.description,
+      params.imageUrl || '',
+    );
+    const receipt = await tx.wait();
+
+    logSuccess('Cập nhật danh mục', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi cập nhật danh mục:', error);
+    throw error;
+  }
+};
+
+/**
+ * Thay đổi trạng thái danh mục
+ */
+export const setCategoryStatus = async (
+  walletProvider: Eip1193Provider,
+  categoryId: number,
+  isActive: boolean,
+) => {
+  try {
+    const { signer } = await initializeProviderAndSigner(walletProvider);
+    const contract = createCategoryContract(signer);
+
+    const tx = await contract.setCategoryStatus(categoryId, isActive);
+    const receipt = await tx.wait();
+
+    logSuccess('Thay đổi trạng thái danh mục', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi thay đổi trạng thái:', error);
+    throw error;
+  }
+};
+
+/**
+ * Lấy thông tin danh mục
+ */
+export const getCategory = async (
+  walletProvider: Eip1193Provider,
+  categoryId: number,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createCategoryContract(provider);
+    const data = await contract.getCategory(categoryId);
+    return parseCategory(data);
+  });
+};
+
+/**
+ * Lấy danh mục theo tên
+ */
+export const getCategoryByName = async (
+  walletProvider: Eip1193Provider,
+  name: string,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createCategoryContract(provider);
+    const data = await contract.getCategoryByName(name);
+    return parseCategory(data);
+  });
+};
+
+/**
+ * Lấy tất cả danh mục đang hoạt động
+ */
+export const getActiveCategories = async (walletProvider: Eip1193Provider) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createCategoryContract(provider);
+    const categories = await contract.getActiveCategories();
+    return categories.map(parseCategory);
+  });
+};
+
+/**
+ * Lấy tất cả danh mục
+ */
+export const getAllCategories = async (walletProvider: Eip1193Provider) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createCategoryContract(provider);
+    const categories = await contract.getAllCategories();
+    return categories.map(parseCategory);
+  });
+};
+
+/**
+ * Kiểm tra danh mục có tồn tại không
+ */
+export const categoryExists = async (
+  walletProvider: Eip1193Provider,
+  categoryId: number,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createCategoryContract(provider);
+    return await contract.categoryExists(categoryId);
+  });
+};
+
+/**
+ * Lấy tổng số danh mục
+ */
+export const getTotalCategories = async (walletProvider: Eip1193Provider) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createCategoryContract(provider);
+    const total = await contract.getTotalCategories();
+    return Number(total);
+  });
+};
+
+/**
+ * Lấy số lượng danh mục đang hoạt động
+ */
+export const getActiveCategoryCount = async (walletProvider: Eip1193Provider) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createCategoryContract(provider);
+    const count = await contract.getActiveCategoryCount();
+    return Number(count);
+  });
+};
+
+/**
+ * Set ProductManager contract (owner only)
+ */
+export const setProductManagerContract = async (
+  walletProvider: Eip1193Provider,
+  productManagerAddress: string,
+) => {
+  try {
+    const { signer } = await initializeProviderAndSigner(walletProvider);
+    const contract = createCategoryContract(signer);
+
+    const tx = await contract.setProductManagerContract(productManagerAddress);
+    const receipt = await tx.wait();
+
+    logSuccess('Set ProductManager contract', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi set ProductManager:', error);
+    throw error;
+  }
+};
+
+// ============================================================================
+// PRODUCT OPERATIONS
+// ============================================================================
+
+/**
+ * Tạo sản phẩm mới
+ */
+export const createProduct = async (params: CreateProductParams) => {
+  validateInput(params, [
+    'sku',
+    'name',
+    'categoryId',
+    'basePrice',
+    'walletProvider',
+  ]);
+
+  try {
+    const { signer } = await initializeProviderAndSigner(params.walletProvider);
+    const contract = createProductContract(signer);
+
+    console.log('📦 Tạo sản phẩm:', params.name);
+
+    const tx = await contract.createProduct(
+      params.sku,
+      params.name,
+      params.description || '',
+      params.categoryId,
+      params.productType,
+      params.brand || '',
+      params.manufacturer || '',
+      params.imageUrls || [],
+      params.thumbnailUrl || '',
+      params.basePrice,
+      params.stock || 0,
+      params.minOrderQty || 1,
+      params.maxOrderQty || 0,
+      params.weight || 0,
+      params.dimensions || '',
+      params.unit || 'pcs',
+      params.tags || [],
+    );
+    const receipt = await tx.wait();
+
+    logSuccess('Tạo sản phẩm', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi tạo sản phẩm:', error);
+    throw error;
+  }
+};
+
+/**
+ * Cập nhật tồn kho
+ */
+export const updateStock = async (
+  walletProvider: Eip1193Provider,
+  productId: number,
+  newStock: number,
+) => {
+  try {
+    const { signer } = await initializeProviderAndSigner(walletProvider);
+    const contract = createProductContract(signer);
+
+    const tx = await contract.updateStock(productId, newStock);
+    const receipt = await tx.wait();
+
+    logSuccess('Cập nhật tồn kho', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi cập nhật tồn kho:', error);
+    throw error;
+  }
+};
+
+/**
+ * Cập nhật giá
+ */
+export const updatePrice = async (
+  walletProvider: Eip1193Provider,
+  productId: number,
+  newPrice: bigint,
+) => {
+  try {
+    const { signer } = await initializeProviderAndSigner(walletProvider);
+    const contract = createProductContract(signer);
+
+    const tx = await contract.updatePrice(productId, newPrice);
+    const receipt = await tx.wait();
+
+    logSuccess('Cập nhật giá', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi cập nhật giá:', error);
+    throw error;
+  }
+};
+
+/**
+ * Tạo biến thể sản phẩm
+ */
+export const createProductVariant = async (params: CreateVariantParams) => {
+  validateInput(params, ['productId', 'variantSku', 'price', 'walletProvider']);
+
+  try {
+    const { signer } = await initializeProviderAndSigner(params.walletProvider);
+    const contract = createProductContract(signer);
+
+    const tx = await contract.createProductVariant(
+      params.productId,
+      params.variantSku,
+      params.name || '',
+      params.size || '',
+      params.color || '',
+      params.customAttributes || [],
+      params.price,
+      params.stock || 0,
+      params.weight || 0,
+      params.imageUrls || [],
+    );
+    const receipt = await tx.wait();
+
+    logSuccess('Tạo biến thể sản phẩm', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi tạo biến thể:', error);
+    throw error;
+  }
+};
+
+/**
+ * Scan QR Code sản phẩm
+ */
+export const scanProductQR = async (
+  walletProvider: Eip1193Provider,
+  qrCode: string,
+) => {
+  try {
+    const { signer } = await initializeProviderAndSigner(walletProvider);
+    const contract = createProductContract(signer);
+
+    const tx = await contract.scanProductQR(qrCode);
+    const receipt = await tx.wait();
+
+    const product = await contract.getProductByQRCode(qrCode);
+    
+    logSuccess('Scan QR Code', receipt);
+    return {
+      transactionHash: receipt.hash,
+      product: parseProduct(product),
+    };
+  } catch (error) {
+    console.error('❌ Lỗi scan QR:', error);
+    throw error;
+  }
+};
+
+/**
+ * Xem sản phẩm từ QR (không tăng scanCount)
+ */
+export const getProductByQRCode = async (
+  walletProvider: Eip1193Provider,
+  qrCode: string,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createProductContract(provider);
+    const data = await contract.getProductByQRCode(qrCode);
+    return parseProduct(data);
+  });
+};
+
+/**
+ * Lấy thông tin sản phẩm
+ */
+export const getProduct = async (
+  walletProvider: Eip1193Provider,
+  productId: number,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createProductContract(provider);
+    const data = await contract.getProduct(productId);
+    return parseProduct(data);
+  });
+};
+
+/**
+ * Lấy sản phẩm theo danh mục
+ */
+export const getProductsByCategory = async (
+  walletProvider: Eip1193Provider,
+  categoryId: number,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createProductContract(provider);
+    const products = await contract.getProductsByCategory(categoryId);
+    return products.map(parseProduct);
+  });
+};
+
+/**
+ * Lấy tất cả sản phẩm
+ */
+export const getAllProducts = async (walletProvider: Eip1193Provider) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createProductContract(provider);
+    const products = await contract.getAllProducts();
+    return products.map(parseProduct);
+  });
+};
+
+/**
+ * Lấy sản phẩm theo SKU
+ */
+export const getProductsBySKU = async (
+  walletProvider: Eip1193Provider,
+  sku: string,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createProductContract(provider);
+    const data = await contract.getProductsBySKU(sku);
+    return parseProduct(data);
+  });
+};
+
+/**
+ * Lấy tổng số sản phẩm
+ */
+export const getTotalProducts = async (walletProvider: Eip1193Provider) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createProductContract(provider);
+    const total = await contract.getTotalProducts();
+    return Number(total);
+  });
+};
+
+/**
+ * Lấy tổng số biến thể
+ */
+export const getTotalVariants = async (walletProvider: Eip1193Provider) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createProductContract(provider);
+    const total = await contract.getTotalVariants();
+    return Number(total);
+  });
+};
+
+// ============================================================================
+// TRACEABILITY OPERATIONS
+// ============================================================================
+
+/**
+ * Tạo bản ghi truy xuất nguồn gốc
+ */
+export const createTraceabilityRecord = async (
+  params: CreateTraceabilityParams,
+) => {
+  validateInput(params, [
+    'productId',
+    'batchNumber',
+    'manufacturingTimestamp',
+    'expiryTimestamp',
+    'walletProvider',
+  ]);
+
+  try {
+    const { signer } = await initializeProviderAndSigner(params.walletProvider);
+    const contract = createTraceabilityContract(signer);
+
+    console.log('🔍 Tạo bản ghi truy xuất:', params.batchNumber);
+
+    const tx = await contract.createTraceabilityRecord(
+      params.productId,
+      params.batchNumber,
+      params.origin || '',
+      params.farmName || '',
+      params.farmAddress || '',
+      params.farmCertificates || '',
+      params.manufacturer || '',
+      params.manufacturingTimestamp,
+      params.expiryTimestamp,
+      params.lotNumber || '',
+      params.certifications || [],
+      params.certificateUrls || '',
+      params.notes || '',
+    );
+    const receipt = await tx.wait();
+
+    logSuccess('Tạo bản ghi truy xuất', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi tạo bản ghi truy xuất:', error);
+    throw error;
+  }
+};
+
+/**
+ * Cập nhật bản ghi truy xuất
+ */
+export const updateTraceabilityRecord = async (
+  walletProvider: Eip1193Provider,
+  recordId: number,
+  notes: string,
+  certificateUrls: string,
+) => {
+  try {
+    const { signer } = await initializeProviderAndSigner(walletProvider);
+    const contract = createTraceabilityContract(signer);
+
+    const tx = await contract.updateTraceabilityRecord(
+      recordId,
+      notes,
+      certificateUrls,
+    );
+    const receipt = await tx.wait();
+
+    logSuccess('Cập nhật bản ghi truy xuất', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi cập nhật bản ghi:', error);
+    throw error;
+  }
+};
+
+/**
+ * ✅ Wrapper đơn giản để thêm checkpoint - chỉ cần thông tin cơ bản
+ */
+export const addCheckpoint = async (
+  walletProvider: Eip1193Provider,
+  recordId: number,
+  checkpointData: {
+    location: string;
+    checkpointType: string;
+    description: string;
+    qualityCheckPassed: boolean;
+  }
+) => {
+  validateInput({ walletProvider, recordId }, ['walletProvider', 'recordId']);
+  
+  return addSupplyChainCheckpoint({
+    walletProvider,
+    recordId,
+    location: checkpointData.location,
+    gpsCoordinates: '',
+    checkpointType: checkpointData.checkpointType,
+    description: checkpointData.description,
+    handler: '',
+    handlerContact: '',
+    temperature: '',
+    humidity: '',
+    storageConditions: '',
+    documentUrls: [],
+    documentTypes: [],
+    documentHash: '',
+    qualityCheckPassed: checkpointData.qualityCheckPassed,
+    qualityNotes: '',
+    notes: checkpointData.description, // Dùng description làm notes
+  });
+};
+
+/**
+ * Thêm điểm kiểm tra chuỗi cung ứng
+ */
+
+
+export const addSupplyChainCheckpoint = async (
+  params: AddCheckpointParams,
+) => {
+  validateInput(params, ['recordId', 'location', 'checkpointType', 'walletProvider']);
+
+  try {
+    const { signer } = await initializeProviderAndSigner(params.walletProvider);
+    const contract = createTraceabilityContract(signer);
+
+    console.log('📍 Thêm điểm kiểm tra:', params.location);
+
+    const tx = await contract.addSupplyChainCheckpoint(
+      params.recordId,
+      params.location,
+      params.gpsCoordinates || '',
+      params.checkpointType,
+      params.description || '',
+      params.handler || '',
+      params.handlerContact || '',
+      params.temperature || '',
+      params.humidity || '',
+      params.storageConditions || '',
+      params.documentUrls || [],
+      params.documentTypes || [],
+      params.documentHash || '',
+      params.qualityCheckPassed,
+      params.qualityNotes || '',
+      params.notes || '',
+    );
+    const receipt = await tx.wait();
+
+    logSuccess('Thêm điểm kiểm tra', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi thêm điểm kiểm tra:', error);
+    throw error;
+  }
+};
+
+/**
+ * Xác minh bản ghi truy xuất
+ */
+export const verifyTraceabilityRecord = async (
+  walletProvider: Eip1193Provider,
+  recordId: number,
+  notes: string,
+) => {
+  try {
+    const { signer } = await initializeProviderAndSigner(walletProvider);
+    const contract = createTraceabilityContract(signer);
+
+    const tx = await contract.verifyTraceabilityRecord(recordId, notes);
+    const receipt = await tx.wait();
+
+    logSuccess('Xác minh bản ghi', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi xác minh:', error);
+    throw error;
+  }
+};
+
+/**
+ * Hủy xác minh bản ghi (owner only)
+ */
+export const unverifyTraceabilityRecord = async (
+  walletProvider: Eip1193Provider,
+  recordId: number,
+) => {
+  try {
+    const { signer } = await initializeProviderAndSigner(walletProvider);
+    const contract = createTraceabilityContract(signer);
+
+    const tx = await contract.unverifyTraceabilityRecord(recordId);
+    const receipt = await tx.wait();
+
+    logSuccess('Hủy xác minh bản ghi', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi hủy xác minh:', error);
+    throw error;
+  }
+};
+
+/**
+ * Lấy bản ghi truy xuất
+ */
+export const getTraceabilityRecord = async (
+  walletProvider: Eip1193Provider,
+  recordId: number,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createTraceabilityContract(provider);
+    const data = await contract.getTraceabilityRecord(recordId);
+    return parseTraceabilityRecord(data);
+  });
+};
+
+/**
+ * Lấy bản ghi theo sản phẩm
+ */
+export const getTraceabilityRecordByProduct = async (
+  walletProvider: Eip1193Provider,
+  productId: number,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createTraceabilityContract(provider);
+    const data = await contract.getTraceabilityRecordByProduct(productId);
+    return parseTraceabilityRecord(data);
+  });
+};
+
+/**
+ * Lấy bản ghi theo batch number
+ */
+export const getTraceabilityRecordByBatch = async (
+  walletProvider: Eip1193Provider,
+  batchNumber: string,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createTraceabilityContract(provider);
+    const data = await contract.getTraceabilityRecordByBatch(batchNumber);
+    return parseTraceabilityRecord(data);
+  });
+};
+
+/**
+ * Lấy tất cả điểm kiểm tra
+ */
+export const getAllCheckpoints = async (
+  walletProvider: Eip1193Provider,
+  recordId: number,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createTraceabilityContract(provider);
+    const checkpoints = await contract.getAllCheckpoints(recordId);
+    return checkpoints.map(parseCheckpoint);
+  });
+};
+
+/**
+ * Lấy một điểm kiểm tra cụ thể
+ */
+export const getCheckpoint = async (
+  walletProvider: Eip1193Provider,
+  recordId: number,
+  checkpointIndex: number,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createTraceabilityContract(provider);
+    const data = await contract.getCheckpoint(recordId, checkpointIndex);
+    return parseCheckpoint(data);
+  });
+};
+
+/**
+ * Lấy tất cả bản ghi truy xuất
+ */
+export const getAllTraceabilityRecords = async (
+  walletProvider: Eip1193Provider,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createTraceabilityContract(provider);
+    const records = await contract.getAllTraceabilityRecords();
+    return records.map(parseTraceabilityRecord);
+  });
+};
+
+/**
+ * Lấy lịch sử xác minh
+ */
+export const getVerificationHistory = async (
+  walletProvider: Eip1193Provider,
+  recordId: number,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createTraceabilityContract(provider);
+    const history = await contract.getVerificationHistory(recordId);
+    return history.map((log: any) => ({
+      verifier: log.verifier,
+      timestamp: Number(log.timestamp),
+      notes: log.notes,
+    }));
+  });
+};
+
+/**
+ * Lấy bản ghi đã xác minh
+ */
+export const getVerifiedRecords = async (walletProvider: Eip1193Provider) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createTraceabilityContract(provider);
+    const records = await contract.getVerifiedRecords();
+    return records.map(parseTraceabilityRecord);
+  });
+};
+
+/**
+ * Lấy bản ghi theo người tạo
+ */
+export const getRecordsByCreator = async (
+  walletProvider: Eip1193Provider,
+  creator: string,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createTraceabilityContract(provider);
+    const records = await contract.getRecordsByCreator(creator);
+    return records.map(parseTraceabilityRecord);
+  });
+};
+
+/**
+ * Kiểm tra sản phẩm có bản ghi truy xuất không
+ */
+export const hasTraceabilityRecord = async (
+  walletProvider: Eip1193Provider,
+  productId: number,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createTraceabilityContract(provider);
+    return await contract.hasTraceabilityRecord(productId);
+  });
+};
+
+/**
+ * Lấy tổng số bản ghi
+ */
+export const getTotalRecords = async (walletProvider: Eip1193Provider) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createTraceabilityContract(provider);
+    const total = await contract.getTotalRecords();
+    return Number(total);
+  });
+};
+
+/**
+ * Lấy tổng số checkpoint
+ */
+export const getTotalCheckpoints = async (walletProvider: Eip1193Provider) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createTraceabilityContract(provider);
+    const total = await contract.getTotalCheckpoints();
+    return Number(total);
+  });
+};
+
+/**
+ * Lấy số lượng bản ghi đã xác minh
+ */
+export const getVerifiedRecordCount = async (
+  walletProvider: Eip1193Provider,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createTraceabilityContract(provider);
+    const count = await contract.getVerifiedRecordCount();
+    return Number(count);
+  });
+};
+
+// ============================================================================
+// MARKETPLACE OPERATIONS (Main API)
+// ============================================================================
+
+/**
+ * Initialize contracts (owner only)
+ */
+export const initializeContracts = async (
+  walletProvider: Eip1193Provider,
+  categoryManagerAddress: string,
+  productManagerAddress: string,
+  traceabilityManagerAddress: string,
+) => {
+  try {
+    const { signer } = await initializeProviderAndSigner(walletProvider);
+    const contract = createMarketplaceContract(signer);
+
+    console.log('🔧 Khởi tạo contracts cho Marketplace...');
+
+    const tx = await contract.initializeContracts(
+      categoryManagerAddress,
+      productManagerAddress,
+      traceabilityManagerAddress,
+    );
+    const receipt = await tx.wait();
+
+    logSuccess('Initialize contracts', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi initialize contracts:', error);
+    throw error;
+  }
+};
+
+/**
+ * Scan QR Code - API chính cho mobile app
+ */
+export const scanProductQRCodeFromMarketplace = async (
+  walletProvider: Eip1193Provider,
+  qrCode: string,
+) => {
+  try {
+    const { signer } = await initializeProviderAndSigner(walletProvider);
+    const contract = createMarketplaceContract(signer);
+
+    console.log('📱 Scan QR từ Marketplace:', qrCode);
+
+    const tx = await contract.scanProductQRCode(qrCode);
+    const receipt = await tx.wait();
+
+    const result = await viewProductByQRCode(walletProvider, qrCode);
+
+    logSuccess('Scan QR Marketplace', receipt);
+    return {
+      transactionHash: receipt.hash,
+      ...result,
+    };
+  } catch (error) {
+    console.error('❌ Lỗi scan QR Marketplace:', error);
+    throw error;
+  }
+};
+
+/**
+ * Xem sản phẩm từ QR (view-only, không tăng count)
+ */
+export const viewProductByQRCode = async (
+  walletProvider: Eip1193Provider,
+  qrCode: string,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createMarketplaceContract(provider);
+
+    const [product, traceability, checkpoints, hasTraceability] =
+      await contract.viewProductByQRCode(qrCode);
+
+    return {
+      product: parseProduct(product),
+      traceability: hasTraceability
+        ? parseTraceabilityRecord(traceability)
+        : null,
+      checkpoints: hasTraceability ? checkpoints.map(parseCheckpoint) : [],
+      hasTraceability,
+    };
+  });
+};
+
+/**
+ * Lấy catalog (danh mục + sản phẩm)
+ */
+export const getCatalog = async (walletProvider: Eip1193Provider) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createMarketplaceContract(provider);
+    const [categories, products] = await contract.getCatalog();
+
+    return {
+      categories: categories.map(parseCategory),
+      products: products.map(parseProduct),
+    };
+  });
+};
+
+/**
+ * Lấy sản phẩm theo category từ Marketplace
+ */
+export const getProductsByCategoryFromMarketplace = async (
+  walletProvider: Eip1193Provider,
+  categoryId: number,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createMarketplaceContract(provider);
+    const [category, products] = await contract.getProductsByCategory(categoryId);
+
+    return {
+      category: parseCategory(category),
+      products: products.map(parseProduct),
+    };
+  });
+};
+
+/**
+ * Lấy chi tiết đầy đủ sản phẩm
+ */
+export const getProductDetail = async (
+  walletProvider: Eip1193Provider,
+  productId: number,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createMarketplaceContract(provider);
+
+    const [product, variants, traceability, checkpoints, hasTraceability] =
+      await contract.getProductDetail(productId);
+
+    return {
+      product: parseProduct(product),
+      variants: variants.map((v: any) => ({
+        variantId: Number(v.variantId),
+        productId: Number(v.productId),
+        variantSku: v.variantSku,
+        name: v.name,
+        size: v.size,
+        color: v.color,
+        customAttributes: v.customAttributes,
+        price: v.price.toString(),
+        stock: Number(v.stock),
+        weight: Number(v.weight),
+        imageUrls: v.imageUrls,
+        qrCodeData: v.qrCodeData,
+        isActive: v.isActive,
+        createdAt: Number(v.createdAt),
+      })),
+      traceability: hasTraceability
+        ? parseTraceabilityRecord(traceability)
+        : null,
+      checkpoints: hasTraceability ? checkpoints.map(parseCheckpoint) : [],
+      hasTraceability,
+    };
+  });
+};
+
+/**
+ * Tìm kiếm sản phẩm
+ */
+export const searchProducts = async (params: SearchProductsParams) => {
+  validateInput(params, ['keyword', 'walletProvider']);
+
+  return safeViewCall(params.walletProvider, async (provider) => {
+    const contract = createMarketplaceContract(provider);
+
+    const offset = params.offset || 0;
+    const limit = params.limit || 20;
+
+    const [results, totalMatches, hasMore] = await contract.searchProducts(
+      params.keyword,
+      offset,
+      limit,
+    );
+
+    return {
+      products: results.map(parseProduct),
+      totalMatches: Number(totalMatches),
+      hasMore,
+      offset,
+      limit,
+    };
+  });
+};
+
+/**
+ * ✅ Lấy thống kê dashboard - QUAN TRỌNG
+ */
+export const getDashboardStats = async (walletProvider: Eip1193Provider) => {
+  console.log('📊 [getDashboardStats] Starting...');
+  
+  if (!walletProvider) {
+    throw new Error('Wallet not connected');
+  }
+
+  try {
+    const provider = new BrowserProvider(walletProvider);
+    
+    // Tạo contract interface để encode function call
+    const contract = new Contract(
+      CONTRACT_ADDRESSES.Marketplace,
+      Marketplace_ABI,
+      provider
+    );
+
+    // ✅ FIX: Sử dụng provider.call() thay vì contract.getDashboardStats()
+    // Encode function call manually
+    const iface = contract.interface;
+    const data = iface.encodeFunctionData('getDashboardStats', []);
+    
+    console.log('📊 Encoded data:', data);
+    
+    // Call contract trực tiếp qua provider
+    const result = await provider.call({
+      to: CONTRACT_ADDRESSES.Marketplace,
+      data: data,
+    });
+    
+    console.log('📊 Raw result:', result);
+    
+    // ✅ Decode response manually
+    const decoded = iface.decodeFunctionResult('getDashboardStats', result);
+    console.log('📊 Decoded result:', decoded);
+    
+    // ✅ Parse thành object - Sử dụng Array.from để convert
+    const values = Array.from(decoded as any);
+    console.log('📊 Array values:', values);
+    
+    const stats = {
+      totalCategories: Number(values[0]),
+      activeCategories: Number(values[1]),
+      totalProducts: Number(values[2]),
+      totalVariants: Number(values[3]),
+      totalTraceabilityRecords: Number(values[4]),
+      verifiedRecords: Number(values[5]),
+      totalCheckpoints: Number(values[6]),
+    };
+    
+    console.log('✅ Parsed stats:', stats);
+    return stats;
+    
+  } catch (error: any) {
+    console.error('❌ getDashboardStats error:', {
+      message: error.message,
+      code: error.code,
+      data: error.data,
+    });
+    
+    if (error.code === 'CALL_EXCEPTION') {
+      throw new Error('Contract call failed. Kiểm tra contract đã initialized chưa.');
+    }
+    
+    throw error;
+  }
+};
+
+/**
+ * ✅ ALTERNATIVE: Lấy stats từ các contract riêng lẻ
+ * Dùng cách này nếu getDashboardStats vẫn lỗi
+ */
+export const getDashboardStatsFromIndividualContracts = async (
+  walletProvider: Eip1193Provider
+) => {
+  console.log('📊 [Individual] Starting...');
+  
+  try {
+    const provider = new BrowserProvider(walletProvider);
+    
+    // Import ABIs
+    const { 
+      CategoryManager_ABI, 
+      ProductManager_ABI, 
+      TraceabilityManager_ABI 
+    } = require('../contracts/abi');
+    
+    // Helper function để call contract an toàn
+    const safeCall = async (
+      address: string, 
+      abi: any[], 
+      functionName: string
+    ): Promise<number> => {
+      try {
+        const contract = new Contract(address, abi, provider);
+        const iface = contract.interface;
+        const data = iface.encodeFunctionData(functionName, []);
+        
+        const result = await provider.call({ to: address, data });
+        const decoded = iface.decodeFunctionResult(functionName, result);
+        
+        // Convert to number
+        const value = Array.from(decoded as any)[0];
+        return Number(value);
+      } catch (error) {
+        console.warn(`Failed to get ${functionName}:`, error);
+        return 0;
+      }
+    };
+    
+    // Gọi song song
+    const [
+      totalCategories,
+      totalProducts,
+      totalRecords,
+      verifiedRecords,
+      totalCheckpoints,
+    ] = await Promise.all([
+      safeCall(
+        CONTRACT_ADDRESSES.CategoryManager,
+        CategoryManager_ABI,
+        'getTotalCategories'
+      ),
+      safeCall(
+        CONTRACT_ADDRESSES.ProductManager,
+        ProductManager_ABI,
+        'getTotalProducts'
+      ),
+      safeCall(
+        CONTRACT_ADDRESSES.TraceabilityManager,
+        TraceabilityManager_ABI,
+        'getTotalRecords'
+      ),
+      safeCall(
+        CONTRACT_ADDRESSES.TraceabilityManager,
+        TraceabilityManager_ABI,
+        'getVerifiedRecordCount'
+      ),
+      safeCall(
+        CONTRACT_ADDRESSES.TraceabilityManager,
+        TraceabilityManager_ABI,
+        'getTotalCheckpoints'
+      ),
+    ]);
+    
+    const stats = {
+      totalCategories,
+      activeCategories: 0, // Không có function này trong CategoryManager
+      totalProducts,
+      totalVariants: 0, // Không có function này trong ProductManager
+      totalTraceabilityRecords: totalRecords,
+      verifiedRecords,
+      totalCheckpoints,
+    };
+    
+    console.log('✅ [Individual] Stats:', stats);
+    return stats;
+    
+  } catch (error: any) {
+    console.error('❌ [Individual] Error:', error);
+    throw error;
+  }
+};
+
+/**
+ * ✅ BEST SOLUTION: Thử getDashboardStats trước, fallback sang individual
+ */
+export const getDashboardStatsWithFallback = async (
+  walletProvider: Eip1193Provider
+) => {
+  try {
+    // Thử gọi getDashboardStats từ Marketplace trước
+    return await getDashboardStats(walletProvider);
+  } catch (error) {
+    console.warn('⚠️ getDashboardStats failed, using fallback method...');
+    // Nếu lỗi, dùng cách gọi từng contract riêng
+    return await getDashboardStatsFromIndividualContracts(walletProvider);
+  }
+};
+
+/**
+ * Lấy sản phẩm đã xác minh
+ */
+export const getVerifiedProducts = async (walletProvider: Eip1193Provider) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createMarketplaceContract(provider);
+    const products = await contract.getVerifiedProducts();
+    return products.map(parseProduct);
+  });
+};
+
+/**
+ * Lấy sản phẩm theo thương hiệu
+ */
+export const getProductsByBrand = async (
+  walletProvider: Eip1193Provider,
+  brand: string,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createMarketplaceContract(provider);
+    const products = await contract.getProductsByBrand(brand);
+    return products.map(parseProduct);
+  });
+};
+
+/**
+ * Lấy thông tin platform
+ */
+export const getPlatformInfo = async (walletProvider: Eip1193Provider) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    const contract = createMarketplaceContract(provider);
+
+    const [
+      name,
+      version,
+      initialized,
+      categoryManagerAddr,
+      productManagerAddr,
+      traceabilityManagerAddr,
+      owner,
+    ] = await contract.getPlatformInfo();
+
+    return {
+      platformName: name,
+      platformVersion: version,
+      isInitialized: initialized,
+      contracts: {
+        categoryManager: categoryManagerAddr,
+        productManager: productManagerAddr,
+        traceabilityManager: traceabilityManagerAddr,
+      },
+      owner,
+    };
+  });
+};
+
+// ============================================================================
+// ACCESS CONTROL OPERATIONS
+// ============================================================================
+
+/**
+ * Kiểm tra role
+ */
+export const hasRole = async (
+  walletProvider: Eip1193Provider,
+  contractType: 'category' | 'product' | 'traceability' | 'marketplace',
+  roleHash: string,
+  address: string,
+) => {
+  return safeViewCall(walletProvider, async (provider) => {
+    let contract;
+    switch (contractType) {
+      case 'category':
+        contract = createCategoryContract(provider);
+        break;
+      case 'product':
+        contract = createProductContract(provider);
+        break;
+      case 'traceability':
+        contract = createTraceabilityContract(provider);
+        break;
+      case 'marketplace':
+        contract = createMarketplaceContract(provider);
+        break;
+      default:
+        throw new Error('Invalid contract type');
+    }
+
+    return await contract.hasRole(roleHash, address);
+  });
+};
+
+/**
+ * Grant role (chỉ owner)
+ */
+export const grantRole = async (
+  walletProvider: Eip1193Provider,
+  contractType: 'category' | 'product' | 'traceability' | 'marketplace',
+  roleHash: string,
+  address: string,
+) => {
+  try {
+    const { signer } = await initializeProviderAndSigner(walletProvider);
+    
+    let contract;
+    switch (contractType) {
+      case 'category':
+        contract = createCategoryContract(signer);
+        break;
+      case 'product':
+        contract = createProductContract(signer);
+        break;
+      case 'traceability':
+        contract = createTraceabilityContract(signer);
+        break;
+      case 'marketplace':
+        contract = createMarketplaceContract(signer);
+        break;
+      default:
+        throw new Error('Invalid contract type');
+    }
+
+    const tx = await contract.grantRole(roleHash, address);
+    const receipt = await tx.wait();
+
+    logSuccess('Grant role', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi grant role:', error);
+    throw error;
+  }
+};
+
+/**
+ * Revoke role (chỉ owner)
+ */
+export const revokeRole = async (
+  walletProvider: Eip1193Provider,
+  contractType: 'category' | 'product' | 'traceability' | 'marketplace',
+  roleHash: string,
+  address: string,
+) => {
+  try {
+    const { signer } = await initializeProviderAndSigner(walletProvider);
+    
+    let contract;
+    switch (contractType) {
+      case 'category':
+        contract = createCategoryContract(signer);
+        break;
+      case 'product':
+        contract = createProductContract(signer);
+        break;
+      case 'traceability':
+        contract = createTraceabilityContract(signer);
+        break;
+      case 'marketplace':
+        contract = createMarketplaceContract(signer);
+        break;
+      default:
+        throw new Error('Invalid contract type');
+    }
+
+    const tx = await contract.revokeRole(roleHash, address);
+    const receipt = await tx.wait();
+
+    logSuccess('Revoke role', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi revoke role:', error);
+    throw error;
+  }
+};
+
+/**
+ * Pause contract (chỉ owner)
+ */
+export const pauseContract = async (
+  walletProvider: Eip1193Provider,
+  contractType: 'category' | 'product' | 'traceability' | 'marketplace',
+) => {
+  try {
+    const { signer } = await initializeProviderAndSigner(walletProvider);
+    
+    let contract;
+    switch (contractType) {
+      case 'category':
+        contract = createCategoryContract(signer);
+        break;
+      case 'product':
+        contract = createProductContract(signer);
+        break;
+      case 'traceability':
+        contract = createTraceabilityContract(signer);
+        break;
+      case 'marketplace':
+        contract = createMarketplaceContract(signer);
+        break;
+      default:
+        throw new Error('Invalid contract type');
+    }
+
+    const tx = await contract.pause();
+    const receipt = await tx.wait();
+
+    logSuccess('Pause contract', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi pause contract:', error);
+    throw error;
+  }
+};
+
+/**
+ * Unpause contract (chỉ owner)
+ */
+export const unpauseContract = async (
+  walletProvider: Eip1193Provider,
+  contractType: 'category' | 'product' | 'traceability' | 'marketplace',
+) => {
+  try {
+    const { signer } = await initializeProviderAndSigner(walletProvider);
+    
+    let contract;
+    switch (contractType) {
+      case 'category':
+        contract = createCategoryContract(signer);
+        break;
+      case 'product':
+        contract = createProductContract(signer);
+        break;
+      case 'traceability':
+        contract = createTraceabilityContract(signer);
+        break;
+      case 'marketplace':
+        contract = createMarketplaceContract(signer);
+        break;
+      default:
+        throw new Error('Invalid contract type');
+    }
+
+    const tx = await contract.unpause();
+    const receipt = await tx.wait();
+
+    logSuccess('Unpause contract', receipt);
+    return receipt.hash;
+  } catch (error) {
+    console.error('❌ Lỗi unpause contract:', error);
+    throw error;
+  }
+};
+/**
+ * ✅ Hàm helper để kiểm tra ví đã kết nối chưa
+ */
+export const checkWalletConnection = async (
+  walletProvider: Eip1193Provider | null | undefined
+): Promise<boolean> => {
+  if (!walletProvider) {
+    return false;
+  }
+
+  try {
+    const provider = new BrowserProvider(walletProvider);
+    const signer = await provider.getSigner();
+    return signer !== null;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * ✅ Hàm helper để lấy địa chỉ ví hiện tại
+ */
+export const getWalletAddress = async (
+  walletProvider: Eip1193Provider | null | undefined
+): Promise<string | null> => {
+  if (!walletProvider) {
+    return null;
+  }
+
+  try {
+    const provider = new BrowserProvider(walletProvider);
+    const signer = await provider.getSigner();
+    return signer.address || null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * ✅ Hàm helper để lấy network hiện tại
+ */
+export const getNetwork = async (
+  walletProvider: Eip1193Provider | null | undefined
+): Promise<{ chainId: number; name: string } | null> => {
+  if (!walletProvider) {
+    return null;
+  }
+
+  try {
+    const provider = new BrowserProvider(walletProvider);
+    // ✅ FIX: Dùng any để nhận Network object, rồi convert
+    const network = await Promise.race<any>([
+      provider.getNetwork(),
+      new Promise<never>((_, reject) => 
+        setTimeout(() => reject(new Error('Network timeout')), 5000)
+      )
+    ]);
+    // ✅ Convert bigint chainId -> number
+    return { 
+      chainId: Number(network.chainId), 
+      name: network.name 
+    };
+  } catch (error) {
+    console.warn('⚠️ Không thể lấy network:', error);
+    return null;
+  }
+};
+// ============================================================================
+// CONSTANTS FOR ROLES
+// ============================================================================
+
+export const ROLES = {
+  ADMIN_ROLE: '0xa49807205ce4d355092ef5a8a18f56e8913cf4a201fbe287825b095693c21775',
+  PRODUCT_MANAGER_ROLE: '0x1a8b0f56a8f5f3f8e61b3b1b5c8e1a9a2d3c4b5a6d7e8f9a0b1c2d3e4f5a6b7c',
+  QUALITY_INSPECTOR_ROLE: '0x2b9c1e67b9f6e4f9f72c4c2c6d9f2b0b3e4d5f6a7e8f9a0b1c2d3e4f5a6b7c8d',
+  SUPPLIER_ROLE: '0x3c0d2f78c0g7f5g0g83d5d3d7e0g3c1c4f5e6g7b8f9g0a1b2c3d4e5f6a7b8c9e',
+} as const;
+
+// ============================================================================
+// PRODUCT TYPE ENUM
+// ============================================================================
+
+export const PRODUCT_TYPES = {
+  FreshFood: 0,
+  ProcessedFood: 1,
+  Beverage: 2,
+  Pharmaceutical: 3,
+  Cosmetic: 4,
+  Electronics: 5,
+  Fashion: 6,
+  Other: 7,
+} as const;
+
+// ============================================================================
+// PRODUCT STATUS ENUM
+// ============================================================================
+
+export const PRODUCT_STATUS = {
+  Active: 0,
+  Inactive: 1,
+  OutOfStock: 2,
+  Discontinued: 3,
+} as const;
+
+// ============================================================================
+// QUERY KEYS FOR REACT QUERY
+// ============================================================================
+
+export const QUERY_KEYS = {
+  // Categories
+  categories: ['categories'],
+  category: (id: number) => ['category', id],
+  categoryByName: (name: string) => ['category', 'name', name],
+  activeCategories: ['categories', 'active'],
+  totalCategories: ['categories', 'total'],
+  activeCategoryCount: ['categories', 'active', 'count'],
+  
+  // Products
+  products: ['products'],
+  product: (id: number) => ['product', id],
+  productsByCategory: (categoryId: number) => ['products', 'category', categoryId],
+  productsByCategoryMarketplace: (categoryId: number) => ['products', 'category', 'marketplace', categoryId],
+  productsByBrand: (brand: string) => ['products', 'brand', brand],
+  productBySKU: (sku: string) => ['product', 'sku', sku],
+  productByQR: (qrCode: string) => ['product', 'qr', qrCode],
+  verifiedProducts: ['products', 'verified'],
+  totalProducts: ['products', 'total'],
+  totalVariants: ['products', 'variants', 'total'],
+  
+  // Traceability
+  traceabilityRecords: ['traceability'],
+  traceabilityRecord: (id: number) => ['traceability', id],
+  traceabilityByProduct: (productId: number) => ['traceability', 'product', productId],
+  traceabilityByBatch: (batchNumber: string) => ['traceability', 'batch', batchNumber],
+  checkpoints: (recordId: number) => ['checkpoints', recordId],
+  checkpoint: (recordId: number, index: number) => ['checkpoint', recordId, index],
+  allTraceabilityRecords: ['traceability', 'all'],
+  verificationHistory: (recordId: number) => ['verification-history', recordId],
+  verifiedRecords: ['traceability', 'verified'],
+  recordsByCreator: (creator: string) => ['traceability', 'creator', creator],
+  hasTraceability: (productId: number) => ['traceability', 'has', productId],
+  totalRecords: ['traceability', 'total'],
+  totalCheckpoints: ['traceability', 'checkpoints', 'total'],
+  verifiedRecordCount: ['traceability', 'verified', 'count'],
+  
+  // Marketplace
+  catalog: ['catalog'],
+  productDetail: (id: number) => ['product-detail', id],
+  searchProducts: (keyword: string, offset: number, limit: number) => 
+    ['search', keyword, offset, limit],
+  dashboardStats: ['dashboard-stats'],
+  platformInfo: ['platform-info'],
+  
+  // Access Control
+  hasRole: (contractType: string, roleHash: string, address: string) =>
+    ['role', contractType, roleHash, address],
+} as const;

@@ -1,0 +1,1044 @@
+import React, {useState} from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TextInput,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  TouchableOpacity,
+  Modal,
+  FlatList,
+  Image,
+} from 'react-native';
+import {useNavigation} from '@react-navigation/native';
+import {useQuery, useMutation, useQueryClient} from '@tanstack/react-query';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import {launchCamera, launchImageLibrary, ImagePickerResponse} from 'react-native-image-picker';
+
+import {useWallet} from '../contexts/WalletContext';
+import {
+  createProduct,
+  getActiveCategories,
+  QUERY_KEYS,
+} from '../service/farm_contract';
+import {Loading, ErrorView, Header, Card, Button} from '../components/Common';
+
+export const CreateProductScreen: React.FC = () => {
+  const navigation = useNavigation<any>();
+  const {walletProvider, isConnected} = useWallet();
+  const queryClient = useQueryClient();
+
+  const [formData, setFormData] = useState({
+    sku: '',
+    name: '',
+    description: '',
+    categoryId: '',
+    productType: '0',
+    brand: '',
+    manufacturer: '',
+    imageUrls: '',
+    thumbnailUrl: '',
+    certificateUrl: '',
+    basePrice: '',
+    stock: '',
+    minOrderQty: '1',
+    maxOrderQty: '100',
+    weight: '',
+    dimensions: '',
+    unit: 'kg',
+    tags: '',
+  });
+
+  const [showCategoryPicker, setShowCategoryPicker] = useState(false);
+  
+  // ✅ Tách riêng state cho 2 loại ảnh
+  const [productImageUri, setProductImageUri] = useState<string | null>(null);
+  const [certificateImageUri, setCertificateImageUri] = useState<string | null>(null);
+
+  // ✅ Fetch categories
+  const {data: categories, isLoading: loadingCategories} = useQuery({
+    queryKey: QUERY_KEYS.activeCategories,
+    queryFn: () => getActiveCategories(walletProvider!),
+    enabled: isConnected && !!walletProvider,
+  });
+
+  // ✅ Upload image to server
+  const uploadImageToServer = async (imageUri: string): Promise<string> => {
+    try {
+      const formData = new FormData();
+      formData.append('image', {
+        uri: imageUri,
+        type: 'image/jpeg',
+        name: 'product_image.jpg',
+      } as any);
+
+      const API_URL = Platform.OS === 'android' 
+        ? 'http://10.0.2.2:8000/api/upload/image'  
+        : 'http://localhost:8000/api/upload/image';
+
+      console.log('📤 Uploading to:', API_URL);
+      console.log('📸 Image URI:', imageUri);
+
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        body: formData,
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+
+      console.log('📡 Response status:', response.status);
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('❌ Server error:', errorText);
+        throw new Error(`Upload failed: ${response.status}`);
+      }
+
+      const data = await response.json();
+      console.log('✅ Upload response:', data);
+      
+      if (!data.success || !data.url) {
+        throw new Error(data.message || 'Upload failed');
+      }
+
+      return data.url;
+    } catch (error) {
+      console.error('❌ Upload image error:', error);
+      throw new Error('Không thể upload hình ảnh. Kiểm tra kết nối mạng.');
+    }
+  };
+
+  // ✅ Create product mutation
+  const createMutation = useMutation({
+    mutationFn: async (data: any) => {
+      let productImageUrl = '';
+      let certificateImageUrl = '';
+      
+      // Upload product image if exists
+      if (productImageUri) {
+        console.log('📤 Uploading product image...');
+        productImageUrl = await uploadImageToServer(productImageUri);
+        console.log('✅ Product image uploaded:', productImageUrl);
+      }
+
+      // Upload certificate image if exists
+      if (certificateImageUri) {
+        console.log('📤 Uploading certificate image...');
+        certificateImageUrl = await uploadImageToServer(certificateImageUri);
+        console.log('✅ Certificate image uploaded:', certificateImageUrl);
+      }
+
+      // Create product with uploaded URLs
+      return createProduct({
+        ...data,
+        thumbnailUrl: productImageUrl,
+        imageUrls: productImageUrl ? [productImageUrl] : [],
+        certificateUrl: certificateImageUrl,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({queryKey: QUERY_KEYS.products});
+      Alert.alert('✅ Thành công', 'Đã tạo sản phẩm mới!', [
+        {text: 'OK', onPress: () => navigation.goBack()},
+      ]);
+    },
+    onError: (error: any) => {
+      Alert.alert('❌ Lỗi', error.message || 'Không thể tạo sản phẩm');
+    },
+  });
+
+  // ✅ Get selected category name
+  const selectedCategory = categories?.find(
+    cat => cat.categoryId === formData.categoryId
+  );
+
+  // ✅ Helper function to convert VND to Wei
+  const vndToWei = (vnd: number): bigint => {
+    return BigInt(Math.floor(vnd));
+  };
+
+  // ✅ Format VND currency
+  const formatVND = (amount: string): string => {
+    const num = parseFloat(amount);
+    if (isNaN(num)) return '0 ₫';
+    return num.toLocaleString('vi-VN') + ' ₫';
+  };
+
+  // ✅ Pick product image from library
+  const pickProductImage = () => {
+    const options = {
+      mediaType: 'photo' as const,
+      includeBase64: false,
+      maxHeight: 2000,
+      maxWidth: 2000,
+    };
+
+    launchImageLibrary(options, (response: ImagePickerResponse) => {
+      if (response.didCancel) {
+        console.log('User cancelled image picker');
+      } else if (response.errorCode) {
+        Alert.alert('Lỗi', `${response.errorCode}: ${response.errorMessage}`);
+      } else if (response.assets && response.assets[0]) {
+        const uri = response.assets[0].uri;
+        if (uri) {
+          setProductImageUri(uri);
+        }
+      }
+    });
+  };
+
+  // ✅ Take product photo from camera
+  const takeProductPhoto = () => {
+    const options = {
+      mediaType: 'photo' as const,
+      includeBase64: false,
+      maxHeight: 2000,
+      maxWidth: 2000,
+      saveToPhotos: true,
+    };
+
+    launchCamera(options, (response: ImagePickerResponse) => {
+      if (response.didCancel) {
+        console.log('User cancelled camera');
+      } else if (response.errorCode) {
+        Alert.alert('Lỗi', `${response.errorCode}: ${response.errorMessage}`);
+      } else if (response.assets && response.assets[0]) {
+        const uri = response.assets[0].uri;
+        if (uri) {
+          setProductImageUri(uri);
+        }
+      }
+    });
+  };
+
+  // ✅ Pick certificate image from library
+  const pickCertificateImage = () => {
+    const options = {
+      mediaType: 'photo' as const,
+      includeBase64: false,
+      maxHeight: 2000,
+      maxWidth: 2000,
+    };
+
+    launchImageLibrary(options, (response: ImagePickerResponse) => {
+      if (response.didCancel) {
+        console.log('User cancelled image picker');
+      } else if (response.errorCode) {
+        Alert.alert('Lỗi', `${response.errorCode}: ${response.errorMessage}`);
+      } else if (response.assets && response.assets[0]) {
+        const uri = response.assets[0].uri;
+        if (uri) {
+          setCertificateImageUri(uri);
+        }
+      }
+    });
+  };
+
+  // ✅ Take certificate photo from camera
+  const takeCertificatePhoto = () => {
+    const options = {
+      mediaType: 'photo' as const,
+      includeBase64: false,
+      maxHeight: 2000,
+      maxWidth: 2000,
+      saveToPhotos: true,
+    };
+
+    launchCamera(options, (response: ImagePickerResponse) => {
+      if (response.didCancel) {
+        console.log('User cancelled camera');
+      } else if (response.errorCode) {
+        Alert.alert('Lỗi', `${response.errorCode}: ${response.errorMessage}`);
+      } else if (response.assets && response.assets[0]) {
+        const uri = response.assets[0].uri;
+        if (uri) {
+          setCertificateImageUri(uri);
+        }
+      }
+    });
+  };
+
+  // ✅ Remove product image
+  const removeProductImage = () => {
+    setProductImageUri(null);
+  };
+
+  // ✅ Remove certificate image
+  const removeCertificateImage = () => {
+    setCertificateImageUri(null);
+  };
+
+  const handleSubmit = () => {
+    if (!formData.sku || !formData.name || !formData.categoryId || !formData.basePrice) {
+      Alert.alert('⚠️ Lỗi', 'Vui lòng điền đầy đủ thông tin bắt buộc');
+      return;
+    }
+
+    const priceVND = parseFloat(formData.basePrice);
+    if (isNaN(priceVND) || priceVND <= 0) {
+      Alert.alert('⚠️ Lỗi', 'Giá phải lớn hơn 0');
+      return;
+    }
+
+    const MIN_PRICE = 1000;
+    const MAX_PRICE = 1000000000;
+
+    if (priceVND < MIN_PRICE) {
+      Alert.alert(
+        '⚠️ Giá quá thấp',
+        `Giá tối thiểu là ${MIN_PRICE.toLocaleString('vi-VN')} ₫`
+      );
+      return;
+    }
+
+    if (priceVND > MAX_PRICE) {
+      Alert.alert(
+        '⚠️ Giá quá cao',
+        `Giá tối đa là ${MAX_PRICE.toLocaleString('vi-VN')} ₫`
+      );
+      return;
+    }
+
+    Alert.alert(
+      '📝 Xác nhận',
+      `Tạo sản phẩm "${formData.name}"?\n\nGiá: ${formatVND(formData.basePrice)}\n\nGiao dịch này sẽ tốn phí gas.`,
+      [
+        {text: 'Hủy', style: 'cancel'},
+        {
+          text: 'Tạo',
+          onPress: () => {
+            try {
+              const priceInWei = vndToWei(priceVND);
+
+              console.log('📦 Tạo sản phẩm:', formData.name);
+              console.log('💰 Giá:', {
+                vnd: formatVND(formData.basePrice),
+                wei: priceInWei.toString(),
+              });
+
+              createMutation.mutate({
+                ...formData,
+                walletProvider: walletProvider!,
+                categoryId: parseInt(formData.categoryId),
+                productType: parseInt(formData.productType),
+                basePrice: priceInWei,
+                stock: parseInt(formData.stock) || 0,
+                minOrderQty: parseInt(formData.minOrderQty) || 1,
+                maxOrderQty: parseInt(formData.maxOrderQty) || 100,
+                weight: parseInt(formData.weight) || 0,
+                imageUrls: formData.imageUrls ? formData.imageUrls.split(',').map(url => url.trim()) : [],
+                tags: formData.tags ? formData.tags.split(',').map(tag => tag.trim()) : [],
+              });
+            } catch (error: any) {
+              console.error('❌ Price conversion error:', error);
+              Alert.alert('❌ Lỗi', 'Giá không hợp lệ. Vui lòng kiểm tra lại.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  if (!isConnected) {
+    return (
+      <View style={styles.container}>
+        <Header title="Tạo sản phẩm mới" onBack={() => navigation.goBack()} />
+        <ErrorView message="Vui lòng kết nối ví" />
+      </View>
+    );
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <Header title="Tạo sản phẩm mới" onBack={() => navigation.goBack()} />
+
+      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+        <Card style={styles.formCard}>
+          <Text style={styles.formTitle}>📦 Thông tin cơ bản</Text>
+
+          {/* SKU */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>
+              SKU <Text style={styles.required}>*</Text>
+            </Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Mã sản phẩm duy nhất (VD: PROD-001)"
+              value={formData.sku}
+              onChangeText={(text) => setFormData({...formData, sku: text})}
+              editable={!createMutation.isPending}
+            />
+          </View>
+
+          {/* Product Name */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>
+              Tên sản phẩm <Text style={styles.required}>*</Text>
+            </Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Nhập tên sản phẩm"
+              value={formData.name}
+              onChangeText={(text) => setFormData({...formData, name: text})}
+              editable={!createMutation.isPending}
+            />
+          </View>
+
+          {/* Description */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Mô tả</Text>
+            <TextInput
+              style={[styles.input, styles.textArea]}
+              placeholder="Mô tả chi tiết về sản phẩm..."
+              value={formData.description}
+              onChangeText={(text) => setFormData({...formData, description: text})}
+              multiline
+              numberOfLines={4}
+              editable={!createMutation.isPending}
+            />
+          </View>
+
+          {/* Category Picker */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>
+              Danh mục <Text style={styles.required}>*</Text>
+            </Text>
+
+            {loadingCategories ? (
+              <View style={styles.loadingBox}>
+                <Text style={styles.loadingText}>Đang tải danh mục...</Text>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={[
+                  styles.pickerButton,
+                  !formData.categoryId && styles.pickerButtonEmpty,
+                ]}
+                onPress={() => setShowCategoryPicker(true)}
+                disabled={createMutation.isPending}
+              >
+                <Icon
+                  name="view-grid-outline"
+                  size={20}
+                  color={formData.categoryId ? '#10b981' : '#9ca3af'}
+                />
+                <Text
+                  style={[
+                    styles.pickerButtonText,
+                    !formData.categoryId && styles.pickerButtonTextEmpty,
+                  ]}
+                >
+                  {selectedCategory ? selectedCategory.name : 'Chọn danh mục'}
+                </Text>
+                <Icon name="chevron-down" size={20} color="#9ca3af" />
+              </TouchableOpacity>
+            )}
+
+            {selectedCategory && (
+              <View style={styles.selectedCategoryInfo}>
+                <Icon name="check-circle" size={16} color="#10b981" />
+                <Text style={styles.selectedCategoryText}>
+                  {selectedCategory.description || 'Đã chọn danh mục'}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          {/* Brand */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Thương hiệu</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Tên thương hiệu"
+              value={formData.brand}
+              onChangeText={(text) => setFormData({...formData, brand: text})}
+              editable={!createMutation.isPending}
+            />
+          </View>
+
+          {/* Manufacturer */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Nhà sản xuất</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Tên nhà sản xuất"
+              value={formData.manufacturer}
+              onChangeText={(text) => setFormData({...formData, manufacturer: text})}
+              editable={!createMutation.isPending}
+            />
+          </View>
+        </Card>
+
+        {/* Pricing & Inventory */}
+        <Card style={styles.formCard}>
+          <Text style={styles.formTitle}>💰 Giá & Số lượng</Text>
+
+          {/* Price VND */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>
+              Giá bán <Text style={styles.required}>*</Text>
+            </Text>
+            <View style={styles.priceInputContainer}>
+              <Icon name="cash" size={20} color="#10b981" />
+              <TextInput
+                style={styles.priceInput}
+                placeholder="50000"
+                value={formData.basePrice}
+                onChangeText={(text) => {
+                  const numericText = text.replace(/[^0-9]/g, '');
+                  setFormData({...formData, basePrice: numericText});
+                }}
+                keyboardType="numeric"
+                editable={!createMutation.isPending}
+              />
+              <Text style={styles.priceUnit}>₫</Text>
+            </View>
+            <Text style={styles.inputHint}>
+              Tối thiểu: 1,000 ₫ • Ví dụ: 50,000 | 150,000 | 500,000
+            </Text>
+            {formData.basePrice && parseFloat(formData.basePrice) > 0 && (
+              <View style={styles.pricePreview}>
+                <Text style={styles.pricePreviewLabel}>Giá hiển thị:</Text>
+                <Text style={styles.pricePreviewAmount}>
+                  {formatVND(formData.basePrice)}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          {/* Stock */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Số lượng</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="0"
+              value={formData.stock}
+              onChangeText={(text) => setFormData({...formData, stock: text})}
+              keyboardType="numeric"
+              editable={!createMutation.isPending}
+            />
+          </View>
+
+          {/* Weight */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.label}>Khối lượng (g)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="0"
+              value={formData.weight}
+              onChangeText={(text) => setFormData({...formData, weight: text})}
+              keyboardType="numeric"
+              editable={!createMutation.isPending}
+            />
+          </View>
+        </Card>
+
+        {/* Product Image */}
+        <Card style={styles.formCard}>
+          <Text style={styles.formTitle}>🖼️ Hình ảnh sản phẩm</Text>
+
+          {/* Product Image Preview */}
+          {productImageUri && (
+            <View style={styles.imagePreviewContainer}>
+              <Image
+                source={{uri: productImageUri}}
+                style={styles.imagePreview}
+                resizeMode="cover"
+              />
+              <TouchableOpacity
+                style={styles.removeImageButton}
+                onPress={removeProductImage}
+              >
+                <Icon name="close" size={20} color="#fff" />
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* Product Image Buttons */}
+          <View style={styles.imageButtonsContainer}>
+            <TouchableOpacity
+              style={styles.imageButton}
+              onPress={pickProductImage}
+              disabled={createMutation.isPending}
+            >
+              <Icon name="image-multiple" size={20} color="#10b981" />
+              <Text style={styles.imageButtonText}>📁 Chọn từ thư viện</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.imageButton, styles.cameraButton]}
+              onPress={takeProductPhoto}
+              disabled={createMutation.isPending}
+            >
+              <Icon name="camera" size={20} color="#fff" />
+              <Text style={styles.cameraButtonText}>📷 Chụp ảnh</Text>
+            </TouchableOpacity>
+          </View>
+
+          {productImageUri && (
+            <View style={styles.successBadge}>
+              <Icon name="check-circle" size={16} color="#10b981" />
+              <Text style={styles.successText}>Hình ảnh sản phẩm đã được chọn</Text>
+            </View>
+          )}
+        </Card>
+
+        {/* Certificate Image */}
+        <Card style={styles.formCard}>
+          <Text style={styles.formTitle}>📜 Giấy chứng nhận</Text>
+
+          {/* Certificate Image Preview */}
+          {certificateImageUri && (
+            <View style={styles.imagePreviewContainer}>
+              <Image
+                source={{uri: certificateImageUri}}
+                style={styles.imagePreview}
+                resizeMode="cover"
+              />
+              <TouchableOpacity
+                style={styles.removeImageButton}
+                onPress={removeCertificateImage}
+              >
+                <Icon name="close" size={20} color="#fff" />
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* Certificate Image Buttons */}
+          <View style={styles.imageButtonsContainer}>
+            <TouchableOpacity
+              style={styles.imageButton}
+              onPress={pickCertificateImage}
+              disabled={createMutation.isPending}
+            >
+              <Icon name="image-multiple" size={20} color="#3b82f6" />
+              <Text style={[styles.imageButtonText, {color: '#3b82f6'}]}>📁 Chọn từ thư viện</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.imageButton, styles.certificateCameraButton]}
+              onPress={takeCertificatePhoto}
+              disabled={createMutation.isPending}
+            >
+              <Icon name="camera" size={20} color="#fff" />
+              <Text style={styles.cameraButtonText}>📷 Chụp ảnh</Text>
+            </TouchableOpacity>
+          </View>
+
+          {certificateImageUri && (
+            <View style={[styles.successBadge, styles.certificateBadge]}>
+              <Icon name="check-circle" size={16} color="#3b82f6" />
+              <Text style={[styles.successText, {color: '#3b82f6'}]}>Giấy chứng nhận đã được chọn</Text>
+            </View>
+          )}
+        </Card>
+
+        {/* Submit Button */}
+        <View style={styles.buttonContainer}>
+          <Button
+            title={createMutation.isPending ? 'Đang xử lý...' : 'Tạo sản phẩm'}
+            onPress={handleSubmit}
+            loading={createMutation.isPending}
+            disabled={createMutation.isPending}
+            icon="check-circle"
+          />
+        </View>
+
+        <View style={{height: 32}} />
+      </ScrollView>
+
+      {/* Category Picker Modal */}
+      <Modal
+        visible={showCategoryPicker}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowCategoryPicker(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Chọn danh mục</Text>
+              <TouchableOpacity onPress={() => setShowCategoryPicker(false)}>
+                <Icon name="close" size={24} color="#6b7280" />
+              </TouchableOpacity>
+            </View>
+
+            {categories && categories.length > 0 ? (
+              <FlatList
+                data={categories}
+                keyExtractor={(item) => item.categoryId}
+                renderItem={({item}) => (
+                  <TouchableOpacity
+                    style={[
+                      styles.categoryItem,
+                      item.categoryId === formData.categoryId && styles.categoryItemSelected,
+                    ]}
+                    onPress={() => {
+                      setFormData({...formData, categoryId: item.categoryId});
+                      setShowCategoryPicker(false);
+                    }}
+                  >
+                    <View style={styles.categoryItemContent}>
+                      <Icon
+                        name="view-grid"
+                        size={24}
+                        color={item.categoryId === formData.categoryId ? '#10b981' : '#6b7280'}
+                      />
+                      <View style={styles.categoryItemText}>
+                        <Text
+                          style={[
+                            styles.categoryItemName,
+                            item.categoryId === formData.categoryId && styles.categoryItemNameSelected,
+                          ]}
+                        >
+                          {item.name}
+                        </Text>
+                        {item.description && (
+                          <Text style={styles.categoryItemDesc}>
+                            {item.description}
+                          </Text>
+                        )}
+                      </View>
+                    </View>
+                    {item.categoryId === formData.categoryId && (
+                      <Icon name="check-circle" size={24} color="#10b981" />
+                    )}
+                  </TouchableOpacity>
+                )}
+                ItemSeparatorComponent={() => <View style={styles.separator} />}
+              />
+            ) : (
+              <View style={styles.emptyState}>
+                <Icon name="view-grid-outline" size={48} color="#d1d5db" />
+                <Text style={styles.emptyStateText}>Chưa có danh mục nào</Text>
+                <TouchableOpacity
+                  style={styles.createCategoryButton}
+                  onPress={() => {
+                    setShowCategoryPicker(false);
+                    navigation.navigate('CreateCategory');
+                  }}
+                >
+                  <Icon name="plus" size={20} color="#10b981" />
+                  <Text style={styles.createCategoryButtonText}>Tạo danh mục mới</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
+    </KeyboardAvoidingView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#f9fafb',
+  },
+  content: {
+    flex: 1,
+  },
+  formCard: {
+    margin: 16,
+    marginBottom: 0,
+  },
+  formTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1f2937',
+    marginBottom: 16,
+  },
+  inputGroup: {
+    marginBottom: 16,
+  },
+  label: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#374151',
+    marginBottom: 8,
+  },
+  required: {
+    color: '#ef4444',
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    color: '#1f2937',
+    backgroundColor: '#ffffff',
+  },
+  textArea: {
+    height: 100,
+    textAlignVertical: 'top',
+  },
+  loadingBox: {
+    padding: 16,
+    backgroundColor: '#f3f4f6',
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  loadingText: {
+    fontSize: 14,
+    color: '#6b7280',
+  },
+  pickerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 8,
+    padding: 12,
+    backgroundColor: '#ffffff',
+  },
+  pickerButtonEmpty: {
+    borderColor: '#d1d5db',
+  },
+  pickerButtonText: {
+    flex: 1,
+    fontSize: 16,
+    color: '#1f2937',
+    marginLeft: 8,
+  },
+  pickerButtonTextEmpty: {
+    color: '#9ca3af',
+  },
+  selectedCategoryInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    padding: 8,
+    backgroundColor: '#ecfdf5',
+    borderRadius: 6,
+  },
+  selectedCategoryText: {
+    marginLeft: 6,
+    fontSize: 13,
+    color: '#059669',
+  },
+  imagePreviewContainer: {
+    position: 'relative',
+    marginBottom: 16,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  imagePreview: {
+    width: '100%',
+    height: 200,
+    backgroundColor: '#f0f0f0',
+  },
+  removeImageButton: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    borderRadius: 20,
+    padding: 8,
+  },
+  imageButtonsContainer: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 12,
+  },
+  imageButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#10b981',
+    borderRadius: 8,
+    paddingVertical: 12,
+    backgroundColor: '#ecfdf5',
+    gap: 6,
+  },
+  imageButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#10b981',
+  },
+  cameraButton: {
+    backgroundColor: '#10b981',
+    borderColor: '#10b981',
+  },
+  cameraButtonText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  certificateCameraButton: {
+    backgroundColor: '#3b82f6',
+    borderColor: '#3b82f6',
+  },
+  successBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ecfdf5',
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#10b981',
+    gap: 6,
+  },
+  certificateBadge: {
+    backgroundColor: '#eff6ff',
+    borderColor: '#3b82f6',
+  },
+  successText: {
+    fontSize: 13,
+    color: '#10b981',
+    fontWeight: '600',
+  },
+  buttonContainer: {
+    margin: 16,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    maxHeight: '80%',
+    paddingBottom: 20,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e5e7eb',
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1f2937',
+  },
+  categoryItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 16,
+    backgroundColor: '#ffffff',
+  },
+  categoryItemSelected: {
+    backgroundColor: '#ecfdf5',
+  },
+  categoryItemContent: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  categoryItemText: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  categoryItemName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1f2937',
+  },
+  categoryItemNameSelected: {
+    color: '#10b981',
+  },
+  categoryItemDesc: {
+    fontSize: 13,
+    color: '#6b7280',
+    marginTop: 2,
+  },
+  separator: {
+    height: 1,
+    backgroundColor: '#e5e7eb',
+    marginHorizontal: 16,
+  },
+  emptyState: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
+  },
+  emptyStateText: {
+    fontSize: 16,
+    color: '#6b7280',
+    marginTop: 12,
+    marginBottom: 16,
+  },
+  createCategoryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ecfdf5',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#10b981',
+  },
+  createCategoryButtonText: {
+    marginLeft: 6,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#10b981',
+  },
+  priceInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 8,
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 12,
+  },
+  priceInput: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#1f2937',
+  },
+  priceUnit: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#10b981',
+    marginLeft: 8,
+  },
+  pricePreview: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    padding: 12,
+    backgroundColor: '#ecfdf5',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#10b981',
+  },
+  pricePreviewLabel: {
+    fontSize: 13,
+    color: '#059669',
+    fontWeight: '600',
+    marginRight: 8,
+  },
+  pricePreviewAmount: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#10b981',
+  },
+  inputHint: {
+    fontSize: 12,
+    color: '#6b7280',
+    marginTop: 4,
+    fontStyle: 'italic',
+  },
+});
+
+export default CreateProductScreen;

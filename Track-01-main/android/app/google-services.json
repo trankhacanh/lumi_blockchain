@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "891381421878",
+    "project_id": "lumi-251b1",
+    "storage_bucket": "lumi-251b1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:891381421878:android:c3057de9ae75b202f50597",
+        "android_client_info": {
+          "package_name": "com.walletconnect.web3modal.rnethers"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "891381421878-uqsgk4bs68ul7u68vanhc8sqodvn49vd.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.walletconnect.web3modal.rnethers",
+            "certificate_hash": "b518adc0a6a1a47874573c7c6514423e7df21791"
+          }
+        },
+        {
+          "client_id": "891381421878-m0h10d2rn5d3r8o2cpb7f69sb427pais.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBWgYRCW9KY_yOQ8JILb5hYET6oDgCJclY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "891381421878-m0h10d2rn5d3r8o2cpb7f69sb427pais.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

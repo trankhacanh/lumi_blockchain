@@ -1,0 +1,2134 @@
+[
+    {
+        "anonymous": false,
+        "inputs": [
+            {
+                "indexed": true,
+                "internalType": "uint256",
+                "name": "recordId",
+                "type": "uint256"
+            },
+            {
+                "indexed": true,
+                "internalType": "uint256",
+                "name": "checkpointId",
+                "type": "uint256"
+            },
+            {
+                "indexed": false,
+                "internalType": "string",
+                "name": "checkpointType",
+                "type": "string"
+            },
+            {
+                "indexed": false,
+                "internalType": "string",
+                "name": "location",
+                "type": "string"
+            },
+            {
+                "indexed": true,
+                "internalType": "address",
+                "name": "handler",
+                "type": "address"
+            }
+        ],
+        "name": "CheckpointAdded",
+        "type": "event"
+    },
+    {
+        "anonymous": false,
+        "inputs": [
+            {
+                "indexed": true,
+                "internalType": "address",
+                "name": "previousOwner",
+                "type": "address"
+            },
+            {
+                "indexed": true,
+                "internalType": "address",
+                "name": "newOwner",
+                "type": "address"
+            }
+        ],
+        "name": "OwnershipTransferInitiated",
+        "type": "event"
+    },
+    {
+        "anonymous": false,
+        "inputs": [
+            {
+                "indexed": true,
+                "internalType": "address",
+                "name": "previousOwner",
+                "type": "address"
+            },
+            {
+                "indexed": true,
+                "internalType": "address",
+                "name": "newOwner",
+                "type": "address"
+            }
+        ],
+        "name": "OwnershipTransferred",
+        "type": "event"
+    },
+    {
+        "anonymous": false,
+        "inputs": [
+            {
+                "indexed": false,
+                "internalType": "address",
+                "name": "account",
+                "type": "address"
+            }
+        ],
+        "name": "Paused",
+        "type": "event"
+    },
+    {
+        "anonymous": false,
+        "inputs": [
+            {
+                "indexed": true,
+                "internalType": "uint256",
+                "name": "recordId",
+                "type": "uint256"
+            },
+            {
+                "indexed": false,
+                "internalType": "string",
+                "name": "notes",
+                "type": "string"
+            }
+        ],
+        "name": "RecordNotesUpdated",
+        "type": "event"
+    },
+    {
+        "anonymous": false,
+        "inputs": [
+            {
+                "indexed": true,
+                "internalType": "bytes32",
+                "name": "role",
+                "type": "bytes32"
+            },
+            {
+                "indexed": true,
+                "internalType": "address",
+                "name": "account",
+                "type": "address"
+            },
+            {
+                "indexed": true,
+                "internalType": "address",
+                "name": "sender",
+                "type": "address"
+            }
+        ],
+        "name": "RoleGranted",
+        "type": "event"
+    },
+    {
+        "anonymous": false,
+        "inputs": [
+            {
+                "indexed": true,
+                "internalType": "bytes32",
+                "name": "role",
+                "type": "bytes32"
+            },
+            {
+                "indexed": true,
+                "internalType": "address",
+                "name": "account",
+                "type": "address"
+            },
+            {
+                "indexed": true,
+                "internalType": "address",
+                "name": "sender",
+                "type": "address"
+            }
+        ],
+        "name": "RoleRevoked",
+        "type": "event"
+    },
+    {
+        "anonymous": false,
+        "inputs": [
+            {
+                "indexed": true,
+                "internalType": "uint256",
+                "name": "recordId",
+                "type": "uint256"
+            },
+            {
+                "indexed": true,
+                "internalType": "uint256",
+                "name": "productId",
+                "type": "uint256"
+            },
+            {
+                "indexed": false,
+                "internalType": "string",
+                "name": "batchNumber",
+                "type": "string"
+            },
+            {
+                "indexed": true,
+                "internalType": "address",
+                "name": "creator",
+                "type": "address"
+            }
+        ],
+        "name": "TraceabilityRecordCreated",
+        "type": "event"
+    },
+    {
+        "anonymous": false,
+        "inputs": [
+            {
+                "indexed": true,
+                "internalType": "uint256",
+                "name": "recordId",
+                "type": "uint256"
+            },
+            {
+                "indexed": true,
+                "internalType": "address",
+                "name": "updater",
+                "type": "address"
+            }
+        ],
+        "name": "TraceabilityRecordUpdated",
+        "type": "event"
+    },
+    {
+        "anonymous": false,
+        "inputs": [
+            {
+                "indexed": true,
+                "internalType": "uint256",
+                "name": "recordId",
+                "type": "uint256"
+            },
+            {
+                "indexed": true,
+                "internalType": "address",
+                "name": "verifier",
+                "type": "address"
+            },
+            {
+                "indexed": false,
+                "internalType": "uint256",
+                "name": "timestamp",
+                "type": "uint256"
+            }
+        ],
+        "name": "TraceabilityRecordVerified",
+        "type": "event"
+    },
+    {
+        "anonymous": false,
+        "inputs": [
+            {
+                "indexed": false,
+                "internalType": "address",
+                "name": "account",
+                "type": "address"
+            }
+        ],
+        "name": "Unpaused",
+        "type": "event"
+    },
+    {
+        "inputs": [],
+        "name": "ADMIN_ROLE",
+        "outputs": [
+            {
+                "internalType": "bytes32",
+                "name": "",
+                "type": "bytes32"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "PRODUCT_MANAGER_ROLE",
+        "outputs": [
+            {
+                "internalType": "bytes32",
+                "name": "",
+                "type": "bytes32"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "QUALITY_INSPECTOR_ROLE",
+        "outputs": [
+            {
+                "internalType": "bytes32",
+                "name": "",
+                "type": "bytes32"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "SUPPLIER_ROLE",
+        "outputs": [
+            {
+                "internalType": "bytes32",
+                "name": "",
+                "type": "bytes32"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "acceptOwnership",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "_recordId",
+                "type": "uint256"
+            },
+            {
+                "internalType": "string",
+                "name": "_location",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_gpsCoordinates",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_checkpointType",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_description",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_handler",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_handlerContact",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_temperature",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_humidity",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_storageConditions",
+                "type": "string"
+            },
+            {
+                "internalType": "string[]",
+                "name": "_documentUrls",
+                "type": "string[]"
+            },
+            {
+                "internalType": "string[]",
+                "name": "_documentTypes",
+                "type": "string[]"
+            },
+            {
+                "internalType": "string",
+                "name": "_documentHash",
+                "type": "string"
+            },
+            {
+                "internalType": "bool",
+                "name": "_qualityCheckPassed",
+                "type": "bool"
+            },
+            {
+                "internalType": "string",
+                "name": "_qualityNotes",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_notes",
+                "type": "string"
+            }
+        ],
+        "name": "addSupplyChainCheckpoint",
+        "outputs": [
+            {
+                "internalType": "uint256",
+                "name": "",
+                "type": "uint256"
+            }
+        ],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "string",
+                "name": "",
+                "type": "string"
+            }
+        ],
+        "name": "batchNumberToRecordId",
+        "outputs": [
+            {
+                "internalType": "uint256",
+                "name": "",
+                "type": "uint256"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "cancelOwnershipTransfer",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "_productId",
+                "type": "uint256"
+            },
+            {
+                "internalType": "string",
+                "name": "_batchNumber",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_origin",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_farmName",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_farmAddress",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_farmCertificates",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_manufacturer",
+                "type": "string"
+            },
+            {
+                "internalType": "uint256",
+                "name": "_manufacturingTimestamp",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "_expiryTimestamp",
+                "type": "uint256"
+            },
+            {
+                "internalType": "string",
+                "name": "_lotNumber",
+                "type": "string"
+            },
+            {
+                "internalType": "string[]",
+                "name": "_certifications",
+                "type": "string[]"
+            },
+            {
+                "internalType": "string",
+                "name": "_certificateUrls",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_notes",
+                "type": "string"
+            }
+        ],
+        "name": "createTraceabilityRecord",
+        "outputs": [
+            {
+                "internalType": "uint256",
+                "name": "",
+                "type": "uint256"
+            }
+        ],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "_recordId",
+                "type": "uint256"
+            }
+        ],
+        "name": "getAllCheckpoints",
+        "outputs": [
+            {
+                "components": [
+                    {
+                        "internalType": "uint256",
+                        "name": "checkpointId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "recordId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "location",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "gpsCoordinates",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "checkpointType",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "description",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "handler",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "handlerContact",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "temperature",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "humidity",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "storageConditions",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "documentUrls",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "documentTypes",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "documentHash",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "address",
+                        "name": "verifiedBy",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "timestamp",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "bool",
+                        "name": "qualityCheckPassed",
+                        "type": "bool"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "qualityNotes",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "notes",
+                        "type": "string"
+                    }
+                ],
+                "internalType": "struct ProductStructs.SupplyChainCheckpoint[]",
+                "name": "",
+                "type": "tuple[]"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "getAllTraceabilityRecords",
+        "outputs": [
+            {
+                "components": [
+                    {
+                        "internalType": "uint256",
+                        "name": "recordId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "productId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "batchNumber",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "origin",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmName",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmAddress",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmCertificates",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "manufacturer",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "manufacturingTimestamp",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "expiryTimestamp",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "lotNumber",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "certifications",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "certificateUrls",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "supplyChainSteps",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "checkpointCount",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "bool",
+                        "name": "isVerified",
+                        "type": "bool"
+                    },
+                    {
+                        "internalType": "address",
+                        "name": "verifiedBy",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "verifiedAt",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "notes",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "address",
+                        "name": "createdBy",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "createdAt",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "updatedAt",
+                        "type": "uint256"
+                    }
+                ],
+                "internalType": "struct ProductStructs.TraceabilityRecord[]",
+                "name": "",
+                "type": "tuple[]"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "_recordId",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "_checkpointIndex",
+                "type": "uint256"
+            }
+        ],
+        "name": "getCheckpoint",
+        "outputs": [
+            {
+                "components": [
+                    {
+                        "internalType": "uint256",
+                        "name": "checkpointId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "recordId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "location",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "gpsCoordinates",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "checkpointType",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "description",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "handler",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "handlerContact",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "temperature",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "humidity",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "storageConditions",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "documentUrls",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "documentTypes",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "documentHash",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "address",
+                        "name": "verifiedBy",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "timestamp",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "bool",
+                        "name": "qualityCheckPassed",
+                        "type": "bool"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "qualityNotes",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "notes",
+                        "type": "string"
+                    }
+                ],
+                "internalType": "struct ProductStructs.SupplyChainCheckpoint",
+                "name": "",
+                "type": "tuple"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "address",
+                "name": "_creator",
+                "type": "address"
+            }
+        ],
+        "name": "getRecordsByCreator",
+        "outputs": [
+            {
+                "components": [
+                    {
+                        "internalType": "uint256",
+                        "name": "recordId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "productId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "batchNumber",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "origin",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmName",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmAddress",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmCertificates",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "manufacturer",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "manufacturingTimestamp",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "expiryTimestamp",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "lotNumber",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "certifications",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "certificateUrls",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "supplyChainSteps",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "checkpointCount",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "bool",
+                        "name": "isVerified",
+                        "type": "bool"
+                    },
+                    {
+                        "internalType": "address",
+                        "name": "verifiedBy",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "verifiedAt",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "notes",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "address",
+                        "name": "createdBy",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "createdAt",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "updatedAt",
+                        "type": "uint256"
+                    }
+                ],
+                "internalType": "struct ProductStructs.TraceabilityRecord[]",
+                "name": "",
+                "type": "tuple[]"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "getTotalCheckpoints",
+        "outputs": [
+            {
+                "internalType": "uint256",
+                "name": "",
+                "type": "uint256"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "getTotalRecords",
+        "outputs": [
+            {
+                "internalType": "uint256",
+                "name": "",
+                "type": "uint256"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "_recordId",
+                "type": "uint256"
+            }
+        ],
+        "name": "getTraceabilityRecord",
+        "outputs": [
+            {
+                "components": [
+                    {
+                        "internalType": "uint256",
+                        "name": "recordId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "productId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "batchNumber",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "origin",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmName",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmAddress",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmCertificates",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "manufacturer",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "manufacturingTimestamp",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "expiryTimestamp",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "lotNumber",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "certifications",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "certificateUrls",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "supplyChainSteps",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "checkpointCount",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "bool",
+                        "name": "isVerified",
+                        "type": "bool"
+                    },
+                    {
+                        "internalType": "address",
+                        "name": "verifiedBy",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "verifiedAt",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "notes",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "address",
+                        "name": "createdBy",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "createdAt",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "updatedAt",
+                        "type": "uint256"
+                    }
+                ],
+                "internalType": "struct ProductStructs.TraceabilityRecord",
+                "name": "",
+                "type": "tuple"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "string",
+                "name": "_batchNumber",
+                "type": "string"
+            }
+        ],
+        "name": "getTraceabilityRecordByBatch",
+        "outputs": [
+            {
+                "components": [
+                    {
+                        "internalType": "uint256",
+                        "name": "recordId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "productId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "batchNumber",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "origin",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmName",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmAddress",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmCertificates",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "manufacturer",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "manufacturingTimestamp",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "expiryTimestamp",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "lotNumber",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "certifications",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "certificateUrls",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "supplyChainSteps",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "checkpointCount",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "bool",
+                        "name": "isVerified",
+                        "type": "bool"
+                    },
+                    {
+                        "internalType": "address",
+                        "name": "verifiedBy",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "verifiedAt",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "notes",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "address",
+                        "name": "createdBy",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "createdAt",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "updatedAt",
+                        "type": "uint256"
+                    }
+                ],
+                "internalType": "struct ProductStructs.TraceabilityRecord",
+                "name": "",
+                "type": "tuple"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "_productId",
+                "type": "uint256"
+            }
+        ],
+        "name": "getTraceabilityRecordByProduct",
+        "outputs": [
+            {
+                "components": [
+                    {
+                        "internalType": "uint256",
+                        "name": "recordId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "productId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "batchNumber",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "origin",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmName",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmAddress",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmCertificates",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "manufacturer",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "manufacturingTimestamp",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "expiryTimestamp",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "lotNumber",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "certifications",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "certificateUrls",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "supplyChainSteps",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "checkpointCount",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "bool",
+                        "name": "isVerified",
+                        "type": "bool"
+                    },
+                    {
+                        "internalType": "address",
+                        "name": "verifiedBy",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "verifiedAt",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "notes",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "address",
+                        "name": "createdBy",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "createdAt",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "updatedAt",
+                        "type": "uint256"
+                    }
+                ],
+                "internalType": "struct ProductStructs.TraceabilityRecord",
+                "name": "",
+                "type": "tuple"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "_recordId",
+                "type": "uint256"
+            }
+        ],
+        "name": "getVerificationHistory",
+        "outputs": [
+            {
+                "components": [
+                    {
+                        "internalType": "address",
+                        "name": "verifier",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "timestamp",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "notes",
+                        "type": "string"
+                    }
+                ],
+                "internalType": "struct ProductStructs.VerificationLog[]",
+                "name": "",
+                "type": "tuple[]"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "getVerifiedRecordCount",
+        "outputs": [
+            {
+                "internalType": "uint256",
+                "name": "",
+                "type": "uint256"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "getVerifiedRecords",
+        "outputs": [
+            {
+                "components": [
+                    {
+                        "internalType": "uint256",
+                        "name": "recordId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "productId",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "batchNumber",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "origin",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmName",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmAddress",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "farmCertificates",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "manufacturer",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "manufacturingTimestamp",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "expiryTimestamp",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "lotNumber",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "certifications",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "certificateUrls",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "string[]",
+                        "name": "supplyChainSteps",
+                        "type": "string[]"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "checkpointCount",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "bool",
+                        "name": "isVerified",
+                        "type": "bool"
+                    },
+                    {
+                        "internalType": "address",
+                        "name": "verifiedBy",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "verifiedAt",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "string",
+                        "name": "notes",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "address",
+                        "name": "createdBy",
+                        "type": "address"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "createdAt",
+                        "type": "uint256"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "updatedAt",
+                        "type": "uint256"
+                    }
+                ],
+                "internalType": "struct ProductStructs.TraceabilityRecord[]",
+                "name": "",
+                "type": "tuple[]"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "bytes32",
+                "name": "role",
+                "type": "bytes32"
+            },
+            {
+                "internalType": "address",
+                "name": "account",
+                "type": "address"
+            }
+        ],
+        "name": "grantRole",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "bytes32",
+                "name": "role",
+                "type": "bytes32"
+            },
+            {
+                "internalType": "address[]",
+                "name": "accounts",
+                "type": "address[]"
+            }
+        ],
+        "name": "grantRoleBatch",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "bytes32[]",
+                "name": "roles",
+                "type": "bytes32[]"
+            },
+            {
+                "internalType": "address",
+                "name": "account",
+                "type": "address"
+            }
+        ],
+        "name": "hasAnyRole",
+        "outputs": [
+            {
+                "internalType": "bool",
+                "name": "",
+                "type": "bool"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "bytes32",
+                "name": "role",
+                "type": "bytes32"
+            },
+            {
+                "internalType": "address",
+                "name": "account",
+                "type": "address"
+            }
+        ],
+        "name": "hasRole",
+        "outputs": [
+            {
+                "internalType": "bool",
+                "name": "",
+                "type": "bool"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "_productId",
+                "type": "uint256"
+            }
+        ],
+        "name": "hasTraceabilityRecord",
+        "outputs": [
+            {
+                "internalType": "bool",
+                "name": "",
+                "type": "bool"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "owner",
+        "outputs": [
+            {
+                "internalType": "address",
+                "name": "",
+                "type": "address"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "pause",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "paused",
+        "outputs": [
+            {
+                "internalType": "bool",
+                "name": "",
+                "type": "bool"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "pendingOwner",
+        "outputs": [
+            {
+                "internalType": "address",
+                "name": "",
+                "type": "address"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "",
+                "type": "uint256"
+            }
+        ],
+        "name": "productToRecordId",
+        "outputs": [
+            {
+                "internalType": "uint256",
+                "name": "",
+                "type": "uint256"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "",
+                "type": "uint256"
+            }
+        ],
+        "name": "recordCheckpoints",
+        "outputs": [
+            {
+                "internalType": "uint256",
+                "name": "checkpointId",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "recordId",
+                "type": "uint256"
+            },
+            {
+                "internalType": "string",
+                "name": "location",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "gpsCoordinates",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "checkpointType",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "description",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "handler",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "handlerContact",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "temperature",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "humidity",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "storageConditions",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "documentHash",
+                "type": "string"
+            },
+            {
+                "internalType": "address",
+                "name": "verifiedBy",
+                "type": "address"
+            },
+            {
+                "internalType": "uint256",
+                "name": "timestamp",
+                "type": "uint256"
+            },
+            {
+                "internalType": "bool",
+                "name": "qualityCheckPassed",
+                "type": "bool"
+            },
+            {
+                "internalType": "string",
+                "name": "qualityNotes",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "notes",
+                "type": "string"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "bytes32",
+                "name": "role",
+                "type": "bytes32"
+            }
+        ],
+        "name": "renounceRole",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "bytes32",
+                "name": "role",
+                "type": "bytes32"
+            },
+            {
+                "internalType": "address",
+                "name": "account",
+                "type": "address"
+            }
+        ],
+        "name": "revokeRole",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "bytes32",
+                "name": "role",
+                "type": "bytes32"
+            },
+            {
+                "internalType": "address[]",
+                "name": "accounts",
+                "type": "address[]"
+            }
+        ],
+        "name": "revokeRoleBatch",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "",
+                "type": "uint256"
+            }
+        ],
+        "name": "traceabilityRecords",
+        "outputs": [
+            {
+                "internalType": "uint256",
+                "name": "recordId",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "productId",
+                "type": "uint256"
+            },
+            {
+                "internalType": "string",
+                "name": "batchNumber",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "origin",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "farmName",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "farmAddress",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "farmCertificates",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "manufacturer",
+                "type": "string"
+            },
+            {
+                "internalType": "uint256",
+                "name": "manufacturingTimestamp",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "expiryTimestamp",
+                "type": "uint256"
+            },
+            {
+                "internalType": "string",
+                "name": "lotNumber",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "certificateUrls",
+                "type": "string"
+            },
+            {
+                "internalType": "uint256",
+                "name": "checkpointCount",
+                "type": "uint256"
+            },
+            {
+                "internalType": "bool",
+                "name": "isVerified",
+                "type": "bool"
+            },
+            {
+                "internalType": "address",
+                "name": "verifiedBy",
+                "type": "address"
+            },
+            {
+                "internalType": "uint256",
+                "name": "verifiedAt",
+                "type": "uint256"
+            },
+            {
+                "internalType": "string",
+                "name": "notes",
+                "type": "string"
+            },
+            {
+                "internalType": "address",
+                "name": "createdBy",
+                "type": "address"
+            },
+            {
+                "internalType": "uint256",
+                "name": "createdAt",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "updatedAt",
+                "type": "uint256"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "address",
+                "name": "newOwner",
+                "type": "address"
+            }
+        ],
+        "name": "transferOwnership",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [],
+        "name": "unpause",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "_recordId",
+                "type": "uint256"
+            }
+        ],
+        "name": "unverifyTraceabilityRecord",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "_recordId",
+                "type": "uint256"
+            },
+            {
+                "internalType": "string",
+                "name": "_notes",
+                "type": "string"
+            },
+            {
+                "internalType": "string",
+                "name": "_certificateUrls",
+                "type": "string"
+            }
+        ],
+        "name": "updateTraceabilityRecord",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "",
+                "type": "uint256"
+            },
+            {
+                "internalType": "uint256",
+                "name": "",
+                "type": "uint256"
+            }
+        ],
+        "name": "verificationHistory",
+        "outputs": [
+            {
+                "internalType": "address",
+                "name": "verifier",
+                "type": "address"
+            },
+            {
+                "internalType": "uint256",
+                "name": "timestamp",
+                "type": "uint256"
+            },
+            {
+                "internalType": "string",
+                "name": "notes",
+                "type": "string"
+            }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+    },
+    {
+        "inputs": [
+            {
+                "internalType": "uint256",
+                "name": "_recordId",
+                "type": "uint256"
+            },
+            {
+                "internalType": "string",
+                "name": "_notes",
+                "type": "string"
+            }
+        ],
+        "name": "verifyTraceabilityRecord",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+    }
+]
